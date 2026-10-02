@@ -22,7 +22,7 @@ import {
   serializeDesignerSvg,
   type ProductionCaptures,
 } from "@/lib/designer/export-service";
-import { DESIGNER_SIZES, sendDesignerCheckout, validateCheckout, validateRoster } from "@/lib/designer/shopify-service";
+import { DESIGNER_SIZES, awaitCheckoutAck, requiredSizeFields, resolveCommerce, sendDesignerCheckout, validateCheckout, validateRoster } from "@/lib/designer/shopify-service";
 import { sendOrderConfirmation } from "@/lib/designer/order-confirmation-service";
 import { PriceEstimator } from "./price-estimator";
 import { DesignActions } from "./design-actions";
@@ -53,9 +53,12 @@ export function OrderPanel() {
   const s = useDesignerStore();
   const [exporting, setExporting] = useState<"png" | "svg" | "pdf" | "zip" | null>(null);
   const [exportsOpen, setExportsOpen] = useState(false);
+  const [checkoutPending, setCheckoutPending] = useState(false);
   const total = s.roster.reduce((sum, player) => sum + player.quantity, 0);
   const errors = useMemo(() => validateCheckout(s), [s]);
   const rosterErrors = useMemo(() => validateRoster(s), [s]);
+  const sizeFields = useMemo(() => requiredSizeFields(s), [s]);
+  const commerce = useMemo(() => resolveCommerce(s), [s]);
 
   useEffect(() => {
     if (useDesignerStore.getState().roster.length === 0) {
@@ -85,14 +88,25 @@ export function OrderPanel() {
   function checkout() {
     const state = useDesignerStore.getState();
     const result = sendDesignerCheckout(state);
-    if (result.ok) {
-      toast.success("Sent to Shopify.");
+    if (!result.ok) {
+      toast.error(result.errors[0] || "Checkout failed.");
+      return;
+    }
+    // Success is only reported after the Shopify receiver acknowledges.
+    // Until the ack arrives the order is "sent", not confirmed.
+    setCheckoutPending(true);
+    toast.message("Sent to Shopify — waiting for store confirmation…");
+    void awaitCheckoutAck().then((ack) => {
+      setCheckoutPending(false);
+      if (!ack.ok) {
+        toast.error(ack.error || "Checkout failed.");
+        return;
+      }
+      toast.success("Shopify confirmed your order.");
       void sendOrderConfirmation(state).then((res) => {
         if (!res.ok) toast.error(res.error || "Could not send the confirmation email.");
       });
-    } else {
-      toast.error(result.errors[0] || "Checkout failed.");
-    }
+    });
   }
 
   function addSamplePlayer() {
@@ -113,6 +127,16 @@ export function OrderPanel() {
   return (
     <section className="flex min-w-0 flex-col gap-4">
       <div className="flex min-w-0 flex-col gap-1.5 rounded-xl bg-black/[0.025] px-3 py-2.5">
+        <div className="flex justify-between gap-3 text-[11px]">
+          <span className="text-muted">Product</span>
+          <span className="truncate font-semibold">{commerce.product ? commerce.product.name : `${s.sport} ${s.garmentType}`}</span>
+        </div>
+        {commerce.components.length > 1 ? (
+          <div className="flex justify-between gap-3 text-[11px]">
+            <span className="text-muted">Kit includes</span>
+            <span className="truncate font-medium">{commerce.components.map((component) => component.title).join(" + ")}</span>
+          </div>
+        ) : null}
         <div className="flex justify-between gap-3 text-[11px]">
           <span className="text-muted">Team</span>
           <span className="truncate font-semibold">{s.teamName || "—"}</span>
@@ -195,6 +219,7 @@ export function OrderPanel() {
               </div>
 
               <div className="mt-2 grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_72px]">
+                {sizeFields.includes("topSize") ? (
                 <Select fullWidth className="min-w-0" selectedKey={player.topSize} onSelectionChange={(key) => key && s.updatePlayer(player.id, { topSize: String(key) })}>
                   <Label>Top</Label>
                   <Select.Trigger className="min-h-11 min-w-0"><Select.Value /><Select.Indicator /></Select.Trigger>
@@ -206,9 +231,11 @@ export function OrderPanel() {
                     </ListBox>
                   </Select.Popover>
                 </Select>
+                ) : null}
 
+                {sizeFields.includes("shortsSize") ? (
                 <Select fullWidth className="min-w-0" selectedKey={player.shortsSize} onSelectionChange={(key) => key && s.updatePlayer(player.id, { shortsSize: String(key) })}>
-                  <Label>Shorts</Label>
+                  <Label>{s.garmentType === "shorts" ? "Size" : "Shorts"}</Label>
                   <Select.Trigger className="min-h-11 min-w-0"><Select.Value /><Select.Indicator /></Select.Trigger>
                   <Select.Popover>
                     <ListBox>
@@ -218,6 +245,11 @@ export function OrderPanel() {
                     </ListBox>
                   </Select.Popover>
                 </Select>
+                ) : null}
+
+                {sizeFields.length === 0 ? (
+                  <p className="m-0 col-span-2 text-[10px] text-muted">One size — no size selection needed for this product.</p>
+                ) : null}
 
                 <TextField fullWidth className="col-span-2 min-w-0 sm:col-span-1" name={`qty-${player.id}`} type="number" value={String(player.quantity)} onChange={(value) => s.updatePlayer(player.id, { quantity: Math.max(1, Math.min(99, Number(value) || 1)) })}>
                   <Label>Qty</Label>
@@ -253,8 +285,8 @@ export function OrderPanel() {
 
       {errors.length > 0 ? <p role="alert" className="m-0 text-[11px] font-medium text-muted">{errors[0]}</p> : null}
 
-      <Button fullWidth size="sm" className="min-h-12 rounded-xl font-semibold" isDisabled={errors.length > 0} onPress={checkout}>
-        Add to Shopify
+      <Button fullWidth size="sm" className="min-h-12 rounded-xl font-semibold" isDisabled={errors.length > 0 || checkoutPending} onPress={checkout}>
+        {checkoutPending ? "Confirming with Shopify…" : "Add to Shopify"}
       </Button>
 
       <div className="rounded-xl bg-black/[0.025]">

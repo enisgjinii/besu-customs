@@ -93,15 +93,109 @@ export const AI_MASTER_BOARD = {
 
 export type TypographySpace = "view" | "board";
 
-const LOCAL_TYPOGRAPHY_BOUNDS: Record<TypographyRole, { x: number; y: number; width: number; height: number }> = {
+export type TypographyProfileId =
+  | "basketball"
+  | "sleeved"
+  | "baseball"
+  | "hoodie"
+  | "polo"
+  | "track"
+  | "none";
+
+interface TypographyBoundsBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface TypographyProfile {
+  id: TypographyProfileId;
+  /** Front chest zone for the exact team name. Absent for bottoms/accessories. */
+  teamName?: TypographyBoundsBox;
+  /** Back zones for roster typography. Absent for bottoms/accessories. */
+  playerName?: TypographyBoundsBox;
+  number?: TypographyBoundsBox;
+}
+
+const DEFAULT_BOUNDS: Record<TypographyRole, TypographyBoundsBox> = {
   // These coordinates match the fixed front-left/back-right composition required in the AI prompt.
   teamName: { x: 194, y: 292, width: 380, height: 86 },
   playerName: { x: 194, y: 276, width: 380, height: 70 },
   number: { x: 238, y: 360, width: 292, height: 205 },
 };
 
-export function getTypographyBounds(role: TypographyRole, space: TypographySpace = "view") {
-  const base = LOCAL_TYPOGRAPHY_BOUNDS[role];
+/**
+ * Product/template-aware typography zones in master-board view space (768x1024
+ * per half). Every top family keeps the team name inside its own chest zone so
+ * long names scale down gracefully instead of floating off the garment.
+ * Bottoms and accessories use the "none" profile: no customer text is rendered.
+ */
+export const TYPOGRAPHY_PROFILES: Record<TypographyProfileId, TypographyProfile> = {
+  basketball: {
+    id: "basketball",
+    teamName: { ...DEFAULT_BOUNDS.teamName },
+    playerName: { ...DEFAULT_BOUNDS.playerName },
+    number: { ...DEFAULT_BOUNDS.number },
+  },
+  sleeved: {
+    id: "sleeved",
+    // Sleeved cuts (soccer, volleyball, shooting shirts) sit the chest graphic
+    // slightly lower and wider than a sleeveless basketball jersey.
+    teamName: { x: 184, y: 302, width: 400, height: 80 },
+    playerName: { x: 184, y: 282, width: 400, height: 68 },
+    number: { x: 238, y: 366, width: 292, height: 196 },
+  },
+  baseball: {
+    id: "baseball",
+    // Button-front placket runs down the center: keep the wordmark narrower so
+    // it never collides with the button line.
+    teamName: { x: 214, y: 308, width: 340, height: 72 },
+    playerName: { x: 194, y: 276, width: 380, height: 70 },
+    number: { x: 238, y: 360, width: 292, height: 205 },
+  },
+  hoodie: {
+    id: "hoodie",
+    // Hood + pocket push the usable chest zone down; numbers sit above the pocket.
+    teamName: { x: 184, y: 330, width: 400, height: 88 },
+    playerName: { x: 184, y: 300, width: 400, height: 66 },
+    number: { x: 244, y: 388, width: 280, height: 170 },
+  },
+  polo: {
+    id: "polo",
+    // Polos carry a smaller chest mark under the collar, never a full wordmark band.
+    teamName: { x: 214, y: 282, width: 340, height: 60 },
+    playerName: { x: 194, y: 276, width: 380, height: 64 },
+    number: { x: 244, y: 366, width: 280, height: 180 },
+  },
+  track: {
+    id: "track",
+    // Narrow racing cuts (tank, crop) need a tighter chest zone.
+    teamName: { x: 204, y: 296, width: 360, height: 70 },
+    playerName: { x: 204, y: 280, width: 360, height: 64 },
+    number: { x: 244, y: 362, width: 280, height: 190 },
+  },
+  none: { id: "none" },
+};
+
+export function getTypographyProfile(id: TypographyProfileId | undefined): TypographyProfile {
+  if (!id) return TYPOGRAPHY_PROFILES.basketball;
+  return TYPOGRAPHY_PROFILES[id] || TYPOGRAPHY_PROFILES.basketball;
+}
+
+const LOCAL_TYPOGRAPHY_BOUNDS: Record<TypographyRole, { x: number; y: number; width: number; height: number }> = {
+  teamName: { ...DEFAULT_BOUNDS.teamName },
+  playerName: { ...DEFAULT_BOUNDS.playerName },
+  number: { ...DEFAULT_BOUNDS.number },
+};
+
+export function getTypographyBounds(
+  role: TypographyRole,
+  space: TypographySpace = "view",
+  profileId?: TypographyProfileId,
+) {
+  const profile = profileId ? TYPOGRAPHY_PROFILES[profileId] : undefined;
+  const base = profile?.[role] || LOCAL_TYPOGRAPHY_BOUNDS[role];
   const backRole = role === "playerName" || role === "number";
   const offsetX = space === "board" && backRole ? AI_MASTER_BOARD.viewWidth : 0;
   return { ...base, x: base.x + offsetX };
@@ -111,10 +205,11 @@ export function getTypographyPlacement(
   role: TypographyRole,
   value: string,
   space: TypographySpace = "view",
+  profileId?: TypographyProfileId,
 ) {
   const maxLength = role === "number" ? 3 : role === "playerName" ? 18 : 60;
   const text = normalizeExactOverlayText(value, maxLength);
-  const bounds = getTypographyBounds(role, space);
+  const bounds = getTypographyBounds(role, space, profileId);
   const fontSize = fitTextToBounds(text || " ", bounds, {
     minSize: role === "number" ? 44 : 18,
     maxSize: role === "number" ? 150 : role === "teamName" ? 60 : 46,

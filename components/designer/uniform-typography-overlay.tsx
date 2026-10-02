@@ -3,6 +3,7 @@
 import type { DesignerColors, GarmentType, GarmentView } from "@/lib/designer/types";
 import {
   getTypographyPlacement,
+  type TypographyProfileId,
   type TypographyRole,
   type TypographySpace,
 } from "@/lib/designer/typography";
@@ -16,6 +17,7 @@ interface UniformTypographyOverlayProps {
   fontFamily: string;
   colors: DesignerColors;
   coordinateSpace?: TypographySpace;
+  typographyProfile?: TypographyProfileId;
 }
 
 function TypographyText({
@@ -24,14 +26,16 @@ function TypographyText({
   space,
   fontFamily,
   colors,
+  typographyProfile,
 }: {
   role: TypographyRole;
   value: string;
   space: TypographySpace;
   fontFamily: string;
   colors: DesignerColors;
+  typographyProfile?: TypographyProfileId;
 }) {
-  const placement = getTypographyPlacement(role, value, space);
+  const placement = getTypographyPlacement(role, value, space, typographyProfile);
   if (!placement.text) return null;
 
   const isNumber = role === "number";
@@ -72,8 +76,11 @@ export function UniformTypographyOverlay({
   fontFamily,
   colors,
   coordinateSpace = "view",
+  typographyProfile,
 }: UniformTypographyOverlayProps) {
-  if (garmentType === "shorts") return null;
+  // Bottoms-only products and accessories carry no customer typography.
+  if (garmentType === "shorts" || garmentType === "accessory") return null;
+  if (typographyProfile === "none") return null;
 
   const showFront = view === "board" || view === "front";
   const showBack = view === "board" || view === "back";
@@ -87,6 +94,7 @@ export function UniformTypographyOverlay({
           space={coordinateSpace}
           fontFamily={fontFamily}
           colors={colors}
+          typographyProfile={typographyProfile}
         />
       ) : null}
       {showBack ? (
@@ -97,6 +105,7 @@ export function UniformTypographyOverlay({
             space={coordinateSpace}
             fontFamily={fontFamily}
             colors={colors}
+            typographyProfile={typographyProfile}
           />
           <TypographyText
             role="number"
@@ -104,6 +113,7 @@ export function UniformTypographyOverlay({
             space={coordinateSpace}
             fontFamily={fontFamily}
             colors={colors}
+            typographyProfile={typographyProfile}
           />
         </>
       ) : null}

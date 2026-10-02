@@ -1,38 +1,17 @@
 "use client";
 
-import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Spinner } from "@heroui/react";
 import { getPreviewPlayer, useDesignerStore } from "@/lib/designer/store";
 import { useGenerationSession } from "@/lib/designer/generation-session";
 import { AI_MASTER_BOARD } from "@/lib/designer/typography";
+import { getDesignerProduct } from "@/lib/designer/products";
 import { ApprovedLogoOverlay } from "./approved-logo-overlay";
 import { UniformTypographyOverlay } from "./uniform-typography-overlay";
+import { ProductSilhouette } from "./product-silhouette";
 import { cn } from "@/lib/utils";
 
 const ease = [0.22, 1, 0.36, 1] as const;
-
-const PLACEHOLDERS = [
-  {
-    id: "st-agnes",
-    src: "/designer/placeholders/st-agnes-uniforms.jpg",
-    label: "St. Agnes",
-    prompt: "St. Agnes boys and girls uniforms, black and light blue, front and back jersey views",
-  },
-  {
-    id: "fireballs-kit",
-    src: "/designer/placeholders/fireballs-kit.jpg",
-    label: "Fireballs kit",
-    prompt: "Fireballs basketball uniform, black and orange flames, front and back jersey and shorts, number 24",
-  },
-  {
-    id: "galactic-pack",
-    src: "/designer/placeholders/galactic-pack.jpg",
-    thumb: "/designer/placeholders/galactic-1.jpg",
-    label: "Galactic pack",
-    prompt: "Three Galactic basketball uniforms, space theme, moon and comets, black purple white, number 24",
-  },
-] as const;
 
 export function GarmentCanvas() {
   const s = useDesignerStore();
@@ -41,8 +20,7 @@ export function GarmentCanvas() {
   const awaitingChoice = s.concepts.length > 0 && !s.selectedConceptId;
   const { busy, stage, kind } = useGenerationSession();
   const reduceMotion = useReducedMotion();
-  const [activePlaceholder, setActivePlaceholder] = useState(0);
-  const current = PLACEHOLDERS[activePlaceholder] || PLACEHOLDERS[0];
+  const product = getDesignerProduct(s.productId);
   const boardViewBox = s.view === "front"
     ? `0 0 ${AI_MASTER_BOARD.viewWidth} ${AI_MASTER_BOARD.height}`
     : `${AI_MASTER_BOARD.viewWidth} 0 ${AI_MASTER_BOARD.viewWidth} ${AI_MASTER_BOARD.height}`;
@@ -96,6 +74,7 @@ export function GarmentCanvas() {
                 fontFamily={s.font}
                 colors={s.colors}
                 coordinateSpace="board"
+                typographyProfile={product?.typographyProfile}
               />
             </svg>
           </svg>
@@ -109,60 +88,25 @@ export function GarmentCanvas() {
             </p>
           </div>
         ) : (
-          <div className="absolute inset-0 flex bg-white">
-            <aside className="relative z-10 flex w-[92px] shrink-0 flex-col items-stretch gap-3 self-center py-4 pl-3 md:w-[108px] md:gap-3.5 md:pl-4">
-              {PLACEHOLDERS.map((item, index) => {
-                const active = index === activePlaceholder;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActivePlaceholder(index)}
-                    aria-pressed={active}
-                    className="flex w-full flex-col items-center gap-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15"
-                  >
-                    <span
-                      className={cn(
-                        "relative block h-14 w-full overflow-hidden rounded-lg border bg-white md:h-16",
-                        active ? "border-[#181816]" : "border-black/[0.08] hover:border-black/[0.18]",
-                      )}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={"thumb" in item && item.thumb ? item.thumb : item.src}
-                        alt=""
-                        className="h-full w-full object-cover"
-                        draggable={false}
-                      />
-                    </span>
-                    <span
-                      className={cn(
-                        "w-full truncate text-center text-[10px] font-semibold leading-tight tracking-[-0.01em] md:text-[11px]",
-                        active ? "text-foreground" : "text-muted",
-                      )}
-                    >
-                      {item.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </aside>
-
-            <div className="relative min-h-0 min-w-0 flex-1">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.img
-                  key={current.id}
-                  src={current.src}
-                  alt={`${current.label} example uniform board`}
-                  initial={reduceMotion ? false : { opacity: 0.4 }}
-                  animate={{ opacity: 1 }}
-                  exit={reduceMotion ? undefined : { opacity: 0 }}
-                  transition={{ duration: reduceMotion ? 0 : 0.25, ease }}
-                  className="absolute inset-0 h-full w-full object-contain object-center p-3 pb-24 md:p-5 md:pb-28"
-                  draggable={false}
-                />
-              </AnimatePresence>
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-white via-white/80 to-transparent md:h-32" />
+          <div
+            className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white px-6 text-center"
+            data-product-preview={product?.id || "unknown"}
+            data-preview-family={product?.previewFamily || "unknown"}
+          >
+            <div className="h-36 w-36 md:h-44 md:w-44" aria-hidden>
+              {product ? (
+                <ProductSilhouette family={product.previewFamily} accent={product.accent} title="" />
+              ) : null}
+            </div>
+            <div>
+              <p className="m-0 text-[13px] font-semibold tracking-[-0.01em] md:text-[15px]">
+                {product ? product.name : "Choose a product"}
+              </p>
+              <p className="m-0 mx-auto mt-1 max-w-[24rem] text-[11.5px] leading-snug text-muted md:text-[12.5px]">
+                {product
+                  ? `${product.sport} · ${product.category} — describe the design and generate concepts to see it visualized.`
+                  : "Select a product to preview it here."}
+              </p>
             </div>
           </div>
         )}

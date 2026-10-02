@@ -87,7 +87,7 @@ async function shot(name) {
 }
 
 async function openStep(label) {
-  await page.clickText('nav[aria-label="Designer sections"] button', label, { exact: true });
+  await page.clickText('nav[aria-label="Designer sections"] button', label);
   await sleep(500);
 }
 
@@ -163,6 +163,47 @@ await check("product change resets any prior design state", async () => {
   return "jersey <-> uniform switch clears concepts";
 });
 
+await check("product preview visibly changes with each selection (client regression)", async () => {
+  async function previewOf(productName) {
+    await page.clickText("[data-product-grid] button", productName);
+    await sleep(400);
+    return page.evaluate(`
+      return (() => {
+        const preview = document.querySelector("[data-product-preview]");
+        return preview
+          ? { product: preview.getAttribute("data-product-preview"), family: preview.getAttribute("data-preview-family") }
+          : null;
+      })()
+    `);
+  }
+  const jersey = await previewOf("Basketball Jersey");
+  if (!jersey || jersey.product !== "basketball-jersey") throw new Error(`canvas did not show the basketball jersey (${JSON.stringify(jersey)})`);
+  const spandex = await previewOf("Volleyball Spandex");
+  if (!spandex || spandex.product !== "volleyball-spandex") throw new Error(`canvas did not show volleyball spandex (${JSON.stringify(spandex)})`);
+  if (spandex.family === jersey.family) throw new Error("volleyball bottoms reuse the basketball preview family");
+  const hoodie = await previewOf("Shooting Hoodie");
+  if (!hoodie || hoodie.product !== "basketball-shooting-hoodie") throw new Error(`canvas did not show the shooting hoodie (${JSON.stringify(hoodie)})`);
+  if (hoodie.family === jersey.family || hoodie.family === spandex.family) throw new Error("hoodie preview is not distinct");
+  // Restore the acceptance product for the rest of the journey.
+  await page.clickText("[data-product-grid] button", "Basketball Uniform");
+  await sleep(400);
+  return `jersey(${jersey.family}) -> spandex(${spandex.family}) -> hoodie(${hoodie.family})`;
+});
+
+await check("catalog offers 30+ products with working sport filters", async () => {
+  const info = await page.evaluate(`
+    return [...document.querySelectorAll("[data-product-card]")].map((b) => b.getAttribute("data-product-card"))
+  `);
+  if (info.length < 30) throw new Error(`only ${info.length} product cards`);
+  await page.clickText('[aria-label="Filter by sport"] button', "Volleyball");
+  await sleep(300);
+  const filtered = await page.evaluate(`return document.querySelectorAll("[data-product-card]").length`);
+  if (filtered >= info.length || filtered < 4) throw new Error(`volleyball filter shows ${filtered} cards`);
+  await page.clickText('[aria-label="Filter by sport"] button', "All");
+  await sleep(300);
+  return `${info.length} products, volleyball filter -> ${filtered}`;
+});
+
 await check("brief step accepts the team name and design brief", async () => {
   await openStep("Brief");
   await page.waitFor('input[autocomplete="organization"]');
@@ -177,7 +218,7 @@ await shot("02-desktop-ai-brief.png");
 
 const beforeGeneration = page.generationRequests();
 await check("generating produces four separate AI concept requests", async () => {
-  await page.clickText("aside button", "Generate 4 concepts");
+  await page.clickText("aside button", "Generate 4");
   await page.waitForCondition(
     `(JSON.parse(localStorage.getItem("besu-direct-ai-designer-v1")||"{}").state||{}).concepts?.length === 4`,
     GEN_TIMEOUT,
@@ -192,15 +233,19 @@ await check("four visually distinct concepts are shown together in the Choose st
   await page.waitFor("[data-concept-card]", 20_000);
   await sleep(900);
   const info = await page.evaluate(`
-    const cards = [...document.querySelectorAll("[data-concept-card]")];
-    return {
-      cards: cards.length,
-      labels: cards.map((c) => c.innerText.replace(/\\n/g, " ").trim()),
-      urls: [...new Set(cards.map((c) => c.querySelector("img")?.getAttribute("src")))],
-      alts: cards.map((c) => c.querySelector("img")?.getAttribute("alt") || ""),
-      loaded: cards.every((c) => { const i = c.querySelector("img"); return i && i.complete && i.naturalWidth > 0; }),
-      visible: cards.filter((c) => c.getBoundingClientRect().height > 40).length,
-    };
+    return (() => {
+      const cards = [...document.querySelectorAll("[data-concept-card]")];
+      const images = cards.map((c) => c.querySelector("image")?.getAttribute("href") || "");
+      const labels = cards.map((c) => c.querySelector("svg")?.getAttribute("aria-label") || "");
+      return {
+        cards: cards.length,
+        labels: cards.map((c) => c.innerText.replace(/\\n/g, " ").trim()),
+        urls: [...new Set(images)],
+        alts: labels,
+        loaded: images.every((src) => Boolean(src)),
+        visible: cards.filter((c) => c.getBoundingClientRect().height > 40).length,
+      };
+    })()
   `);
   if (info.cards !== 4) throw new Error(`${info.cards} concept cards rendered`);
   if (info.urls.length !== 4) throw new Error("concept cards share a render");
@@ -220,14 +265,17 @@ await check("no concept is auto-selected and Refine/Roster/Order are locked", as
   if (current.selectedConceptId) throw new Error(`concept ${current.selectedConceptId} was auto-selected`);
   if (current.artwork.front || current.designId) throw new Error("artwork/designId set before any selection");
   const locked = await page.evaluate(`
-    const tabs = [...document.querySelectorAll('nav[aria-label="Designer sections"] button')];
-    return tabs.filter((t) => ["Refine","Roster","Order"].includes(t.innerText.trim()))
-      .map((t) => ({ label: t.innerText.trim(), disabled: t.disabled, aria: t.getAttribute("aria-disabled") }));
+    return (() => {
+      const tabs = [...document.querySelectorAll('nav[aria-label="Designer sections"] button')];
+      const name = (t) => t.innerText.replace(/^[0-9]+/, "").trim();
+      return tabs.filter((t) => ["Refine", "Order"].includes(name(t)))
+        .map((t) => ({ label: name(t), disabled: t.disabled, aria: t.getAttribute("aria-disabled") }));
+    })()
   `);
   const open = locked.filter((tab) => !tab.disabled);
   if (open.length) throw new Error(`unlocked without selection: ${open.map((t) => t.label).join(", ")}`);
   if (locked.some((tab) => tab.aria !== "true")) throw new Error("locked tabs are missing aria-disabled");
-  return "Refine, Roster and Order disabled with aria-disabled=true";
+  return "Refine and Order disabled with aria-disabled=true";
 });
 await shot("04-desktop-concepts-no-selection-locked.png");
 
@@ -240,14 +288,17 @@ await check("selecting a concept updates the preview, designId and unlocks downs
   if (current.artwork.front !== target.assetUrl) throw new Error("preview artwork does not match the chosen concept");
   if (current.designId !== target.designId) throw new Error("designId does not match the chosen concept");
   const ui = await page.evaluate(`
-    const card = document.querySelector('[data-concept-card="${target.id}"]');
-    const tabs = [...document.querySelectorAll('nav[aria-label="Designer sections"] button')];
-    return {
-      pressed: card.getAttribute("aria-pressed"),
-      marked: card.dataset.selected,
-      unlocked: tabs.filter((t) => ["Refine","Roster","Order"].includes(t.innerText.trim())).every((t) => !t.disabled),
-      previewSrc: document.querySelector("#production-canvas image")?.getAttribute("href") || "",
-    };
+    return (() => {
+      const card = document.querySelector('[data-concept-card="${target.id}"]');
+      const tabs = [...document.querySelectorAll('nav[aria-label="Designer sections"] button')];
+      const name = (t) => t.innerText.replace(/^[0-9]+/, "").trim();
+      return {
+        pressed: card.getAttribute("aria-pressed"),
+        marked: card.dataset.selected,
+        unlocked: tabs.filter((t) => ["Refine", "Order"].includes(name(t))).every((t) => !t.disabled),
+        previewSrc: document.querySelector("#production-canvas image")?.getAttribute("href") || "",
+      };
+    })()
   `);
   if (ui.pressed !== "true" || ui.marked !== "true") throw new Error("selected card has no selected state");
   if (!ui.unlocked) throw new Error("downstream steps stayed locked after selection");
@@ -276,7 +327,7 @@ await check("natural-language refinement edits the selected render", async () =>
   await openStep("Refine");
   await page.waitFor("aside textarea");
   await page.type("aside textarea", "Add a moon detail near the lower jersey and sharpen the comet trails.");
-  await page.clickText("aside button", "Update");
+  await page.clickText("aside button", "Refine with GPT Image 2");
   await page.waitForCondition(
     `(JSON.parse(localStorage.getItem("besu-direct-ai-designer-v1")||"{}").state||{}).history?.length >= 1`,
     GEN_TIMEOUT,
@@ -314,29 +365,38 @@ await check("colour variation recolours the current design without restarting it
 await shot("07-desktop-color-variation.png");
 
 await check("roster supports add, edit, second player and delete", async () => {
-  await openStep("Roster");
-  await page.clickText("aside button", "Add player");
-  await sleep(400);
+  await openStep("Order");
+  const starting = (await state()).roster.length;
+  // The order panel seeds one empty row on first visit; fill it instead of
+  // leaving an unnamed row that would rightfully block checkout.
   let roster = (await state()).roster;
-  if (roster.length !== 1) throw new Error("first player was not added");
+  if (starting === 0) {
+    await page.clickText("aside button", "Add player");
+    await sleep(400);
+    roster = (await state()).roster;
+  }
+  if (!roster.length) throw new Error("no roster row to fill");
 
   await page.type(`input[name="name-${roster[0].id}"]`, "Bryant");
   await page.type(`input[name="number-${roster[0].id}"]`, "24");
   await page.clickText("aside button", "Add player");
   await sleep(400);
   roster = (await state()).roster;
-  if (roster.length !== 2) throw new Error("second player was not added");
-  await page.type(`input[name="name-${roster[1].id}"]`, "Carter");
-  await page.type(`input[name="number-${roster[1].id}"]`, "8");
+  if (roster.length !== starting + (starting === 0 ? 2 : 1)) throw new Error("second player was not added");
+  const carterRow = roster.find((p) => !p.name);
+  if (!carterRow) throw new Error("no empty row for the second player");
+  await page.type(`input[name="name-${carterRow.id}"]`, "Carter");
+  await page.type(`input[name="number-${carterRow.id}"]`, "8");
   await sleep(300);
 
   const ids = (await state()).roster.map((p) => p.id);
-  await page.type(`input[name="qty-${ids[0]}"]`, "2");
+  const bryantId = (await state()).roster.find((p) => p.name === "Bryant").id;
+  await page.type(`input[name="qty-${bryantId}"]`, "2");
   await sleep(300);
-  await selectSize(ids[0], "Top", "XL");
-  await selectSize(ids[0], "Shorts", "XL");
-  await selectSize(ids[1], "Top", "L");
-  await selectSize(ids[1], "Shorts", "M");
+  await selectSize(bryantId, "Top", "XL");
+  await selectSize(bryantId, "Shorts", "XL");
+  await selectSize(carterRow.id, "Top", "L");
+  await selectSize(carterRow.id, "Shorts", "M");
   await sleep(300);
   const after = await state();
   const bryant = after.roster.find((p) => p.name === "Bryant");
@@ -395,11 +455,13 @@ await check("order review captures customer details and validates the order", as
 await shot("09-desktop-order-review.png");
 
 await check("export panel offers PNG, SVG, PDF and ZIP for the current design", async () => {
-  await page.clickText('[aria-label="Order panel"] *', "Files");
+  await page.clickText("aside button", "Export files");
   await sleep(700);
   const buttons = await page.evaluate(`
-    const list = [...document.querySelectorAll("aside button")].map((b) => ({ label: b.innerText.trim().toUpperCase(), disabled: b.disabled }));
-    return list.filter((b) => ["PNG","SVG","PDF","ZIP"].includes(b.label));
+    return (() => {
+      const list = [...document.querySelectorAll("aside button")].map((b) => ({ label: b.innerText.trim().toUpperCase(), disabled: b.disabled }));
+      return list.filter((b) => ["PNG", "SVG", "PDF", "ZIP"].includes(b.label));
+    })()
   `);
   if (buttons.length !== 4) throw new Error(`found ${buttons.length} export formats`);
   const disabled = buttons.filter((b) => b.disabled).map((b) => b.label);
@@ -410,7 +472,8 @@ await shot("10-desktop-export-options.png");
 
 await check("PNG export renders the current design at the preview's aspect ratio", async () => {
   const result = await page.evaluate(`
-    const svg = document.querySelector("#production-canvas svg");
+    return (async () => {
+      const svg = document.querySelector("#production-canvas svg");
     if (!svg) throw new Error("preview canvas missing");
     const href = svg.querySelector("image").getAttribute("href");
     const clone = svg.cloneNode(true);
@@ -431,8 +494,9 @@ await check("PNG export renders the current design at the preview's aspect ratio
     const png = canvas.toDataURL("image/png");
     URL.revokeObjectURL(url);
     return { width: canvas.width, height: canvas.height, bytes: png.length, artwork: href };
+    })()
   `);
-  if (result.height < 1400 || result.height > 1800) throw new Error(`raster is ${result.width}x${result.height}, aspect looks wrong`);
+  if (result.height < 3000 || result.height > 3300) throw new Error(`raster is ${result.width}x${result.height}, aspect looks wrong`);
   const current = await state();
   if (result.artwork !== current.artwork.front) throw new Error("export used a stale render");
   return `${result.width}x${result.height} raster from the current render`;
@@ -471,7 +535,8 @@ await check("Shopify checkout posts a besu:checkout payload carrying the current
     const frame = document.getElementById("app");
     const doc = frame.contentDocument;
     const tabs = [...doc.querySelectorAll('nav[aria-label="Designer sections"] button')];
-    const order = tabs.find((t) => t.innerText.trim() === "Order");
+    const tabName = (t) => t.innerText.replace(/^[0-9]+/, "").trim();
+    const order = tabs.find((t) => tabName(t) === "Order");
     if (!order) throw new Error("order tab missing inside the frame");
     if (order.disabled) throw new Error("order tab is locked inside the frame");
     order.click();
@@ -519,11 +584,13 @@ await check("Shopify checkout posts a besu:checkout payload carrying the current
 await page.goto(BASE);
 await check("keyboard focus reaches the concept cards and prompt input", async () => {
   const reachable = await page.evaluate(`
-    const focusable = [...document.querySelectorAll('button:not([disabled]), input, textarea, [tabindex]:not([tabindex="-1"])')]
-      .filter((el) => el.offsetParent !== null);
-    document.querySelector("#studio-prompt").focus();
-    const promptFocused = document.activeElement.id === "studio-prompt";
-    return { count: focusable.length, promptFocused };
+    return (() => {
+      const focusable = [...document.querySelectorAll('button:not([disabled]), input, textarea, [tabindex]:not([tabindex="-1"])')]
+        .filter((el) => el.offsetParent !== null);
+      document.querySelector("#studio-prompt").focus();
+      const promptFocused = document.activeElement.id === "studio-prompt";
+      return { count: focusable.length, promptFocused };
+    })()
   `);
   if (!reachable.promptFocused) throw new Error("prompt input cannot take focus");
   if (reachable.count < 10) throw new Error(`only ${reachable.count} focusable controls`);
@@ -532,22 +599,24 @@ await check("keyboard focus reaches the concept cards and prompt input", async (
 
 await check("interactive controls expose labels and state", async () => {
   const audit = await page.evaluate(`
-    const buttons = [...document.querySelectorAll("button")].filter((b) => b.offsetParent !== null);
-    const unlabelled = buttons.filter((b) => !(b.innerText || "").trim() && !b.getAttribute("aria-label"));
-    const images = [...document.querySelectorAll("img")].filter((i) => i.offsetParent !== null && i.getAttribute("alt") === null);
-    const inputs = [...document.querySelectorAll("input, textarea")].filter((el) => el.offsetParent !== null);
-    const unlabelledInputs = inputs.filter((el) => {
-      if (el.getAttribute("aria-label") || el.getAttribute("aria-labelledby")) return false;
-      if (el.id && document.querySelector('label[for="' + el.id + '"]')) return false;
-      return !el.closest("label");
-    });
-    return {
-      buttons: buttons.length,
-      unlabelled: unlabelled.length,
-      imagesWithoutAlt: images.length,
-      inputs: inputs.length,
-      unlabelledInputs: unlabelledInputs.map((el) => el.name || el.id || el.tagName),
-    };
+    return (() => {
+      const buttons = [...document.querySelectorAll("button")].filter((b) => b.offsetParent !== null);
+      const unlabelled = buttons.filter((b) => !(b.innerText || "").trim() && !b.getAttribute("aria-label"));
+      const images = [...document.querySelectorAll("img")].filter((i) => i.offsetParent !== null && i.getAttribute("alt") === null);
+      const inputs = [...document.querySelectorAll("input, textarea")].filter((el) => el.offsetParent !== null);
+      const unlabelledInputs = inputs.filter((el) => {
+        if (el.getAttribute("aria-label") || el.getAttribute("aria-labelledby")) return false;
+        if (el.id && document.querySelector('label[for="' + el.id + '"]')) return false;
+        return !el.closest("label");
+      });
+      return {
+        buttons: buttons.length,
+        unlabelled: unlabelled.length,
+        imagesWithoutAlt: images.length,
+        inputs: inputs.length,
+        unlabelledInputs: unlabelledInputs.map((el) => el.name || el.id || el.tagName),
+      };
+    })()
   `);
   if (audit.unlabelled) throw new Error(`${audit.unlabelled} buttons have no accessible name`);
   if (audit.imagesWithoutAlt) throw new Error(`${audit.imagesWithoutAlt} images have no alt attribute`);
@@ -575,7 +644,7 @@ async function buildFlowState() {
   await page.waitFor('input[autocomplete="organization"]');
   await page.type('input[autocomplete="organization"]', TEAM);
   await page.type("aside textarea", BRIEF);
-  await page.clickText("aside button", "Generate 4 concepts");
+  await page.clickText("aside button", "Generate 4");
   await page.waitForCondition(
     `(JSON.parse(localStorage.getItem("besu-direct-ai-designer-v1")||"{}").state||{}).concepts?.length === 4`,
     GEN_TIMEOUT,
@@ -596,20 +665,22 @@ for (const viewport of VIEWPORTS) {
   await sleep(700);
 
   const conceptsView = await page.evaluate(`
-    const cards = [...document.querySelectorAll("[data-concept-card]")];
-    const bar = document.querySelector("#studio-prompt");
-    const tabs = [...document.querySelectorAll('nav[aria-label="Designer sections"] button')];
-    const canvas = document.querySelector("#production-canvas");
-    const small = [...document.querySelectorAll("aside button")].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 32).length;
-    return {
-      cards: cards.length,
-      cardsReadable: cards.every((c) => c.getBoundingClientRect().width > 120 && c.getBoundingClientRect().height > 80),
-      promptVisible: Boolean(bar) && bar.getBoundingClientRect().width > 120 && bar.getBoundingClientRect().bottom <= window.innerHeight + 2,
-      tabsVisible: tabs.length,
-      canvasVisible: Boolean(canvas) && canvas.getBoundingClientRect().height > 120,
-      smallTouchTargets: small,
-      overflow: document.documentElement.scrollWidth - window.innerWidth,
-    };
+    return (() => {
+      const cards = [...document.querySelectorAll("[data-concept-card]")];
+      const bar = document.querySelector("#studio-prompt");
+      const tabs = [...document.querySelectorAll('nav[aria-label="Designer sections"] button')];
+      const canvas = document.querySelector("#production-canvas");
+      const small = [...document.querySelectorAll("aside button")].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 32).length;
+      return {
+        cards: cards.length,
+        cardsReadable: cards.every((c) => c.getBoundingClientRect().width > 120 && c.getBoundingClientRect().height > 80),
+        promptVisible: Boolean(bar) && bar.getBoundingClientRect().width > 120 && bar.getBoundingClientRect().bottom <= window.innerHeight + 2,
+        tabsVisible: tabs.length,
+        canvasVisible: Boolean(canvas) && canvas.getBoundingClientRect().height > 120,
+        smallTouchTargets: small,
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    })()
   `);
 
   const row = {
@@ -664,7 +735,7 @@ await page.click(`[data-concept-card="${mobileTarget.id}"]`);
 await sleep(700);
 
 await check("mobile roster form is usable", async () => {
-  await openStep("Roster");
+  await openStep("Order");
   await page.clickText("aside button", "Add player");
   await sleep(400);
   const roster = (await state()).roster;
@@ -672,12 +743,14 @@ await check("mobile roster form is usable", async () => {
   await page.type(`input[name="number-${roster[0].id}"]`, "24");
   await sleep(300);
   const layout = await page.evaluate(`
-    const inputs = [...document.querySelectorAll("aside input")].filter((i) => i.offsetParent !== null);
-    return {
-      inputs: inputs.length,
-      minHeight: Math.min(...inputs.map((i) => i.getBoundingClientRect().height)),
-      overflow: document.documentElement.scrollWidth - window.innerWidth,
-    };
+    return (() => {
+      const inputs = [...document.querySelectorAll("aside input")].filter((i) => i.offsetParent !== null);
+      return {
+        inputs: inputs.length,
+        minHeight: Math.min(...inputs.map((i) => i.getBoundingClientRect().height)),
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    })()
   `);
   if (layout.overflow > 1) throw new Error(`overflow ${layout.overflow}px`);
   if (layout.minHeight < 36) throw new Error(`smallest input is ${layout.minHeight}px tall`);

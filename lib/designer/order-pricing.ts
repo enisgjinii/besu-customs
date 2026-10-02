@@ -1,6 +1,8 @@
 import type { DesignerState, RosterPlayer } from "./types";
+import { getDesignerProduct } from "./products";
 import {
   getProductPrice,
+  priceForDesignerProduct,
   resolvePricingProductId,
   supportsEmbroidery,
   type PrintingMethod,
@@ -29,8 +31,12 @@ export interface OrderBreakdown {
 }
 
 export function buildOrderBreakdown(state: DesignerState, method: PrintingMethod): OrderBreakdown {
-  const productId = resolvePricingProductId(state.sport, state.garmentType);
-  const unitPrice = getProductPrice(productId, method);
+  // Canonical: price follows the selected catalog product (bundle price for
+  // kits, component sum otherwise). Legacy states without a catalog product
+  // fall back to the previous sport/garment rule so old orders still price.
+  const product = state.productId ? getDesignerProduct(state.productId) : undefined;
+  const productId = product ? product.id : resolvePricingProductId(state.sport, state.garmentType);
+  const unitPrice = product ? priceForDesignerProduct(product, method) : getProductPrice(productId, method);
 
   const rows: LineRow[] = state.roster.map((player: RosterPlayer, index: number) => ({
     id: player.id,

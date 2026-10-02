@@ -158,7 +158,7 @@ await test("fresh generation never auto-selects a concept and leaves downstream 
     STEP_INDEX.concepts,
     "the customer must land on the Choose step, not past it",
   );
-  for (const step of ["refine", "roster", "order"]) {
+  for (const step of ["refine", "order"]) {
     assert.ok(STEP_INDEX[step] > state.activeStep, `${step} must be downstream of Choose`);
   }
 });
@@ -326,14 +326,20 @@ await test("the selected design survives roster entry and reaches the checkout p
   const payload = shopify.buildDesignerCheckoutPayload(state);
   assert.equal(payload.designId, selected.designId, "the selected design id must reach checkout");
   assert.equal(payload.context.artwork.front, refined, "checkout must carry the refined render, not the original");
-  assert.equal(payload.items.length, 2);
-  assert.deepEqual(payload.items.map((item) => item.quantity), [2, 3]);
+  // The default basketball uniform is a two-component kit, so each roster row
+  // produces one top line item and one bottom line item with real variants.
+  assert.equal(payload.items.length, 4);
+  assert.deepEqual(payload.items.map((item) => item.quantity), [2, 2, 3, 3]);
+  assert.deepEqual(
+    payload.items.map((item) => item.productHandle),
+    ["basketball-jersey", "half-short", "basketball-jersey", "half-short"],
+  );
   for (const item of payload.items) {
     assert.ok(item.variant_id, "every line item needs a mapped Shopify variant id");
     assert.equal(item.properties["_Design ID"], selected.designId);
     assert.equal(item.properties["Front artwork URL"], refined);
   }
-  assert.deepEqual(payload.items.map((i) => i.properties["Player number"]), ["24", "8"]);
+  assert.deepEqual(payload.items.map((i) => i.properties["Player number"]), ["24", "24", "8", "8"]);
   assert.doesNotMatch(JSON.stringify(payload), /data:image|base64/i, "no inline artwork may enter Shopify properties");
 });
 
@@ -390,9 +396,14 @@ await test("the AI prompt contract still demands a finished wearable uniform", (
     mode: "generate",
   });
   assert.match(prompt, /FINISHED UNIFORM VISUALIZATION/i);
-  assert.match(prompt, /sleeveless jersey plus matching shorts/i);
-  assert.match(prompt, /FRONT and BACK presentations/i);
-  assert.match(prompt, /GALACTIC/);
+  assert.match(prompt, /coordinated Basketball uniform in BOTH halves/i);
+  assert.match(prompt, /matching shorts/i);
+  assert.match(prompt, /one FRONT kit in the LEFT half/i);
+  assert.match(prompt, /one BACK kit in the RIGHT half/i);
+  // Customer wording is owned by the deterministic app layer, so the literal
+  // team name must be sanitized out of the artwork prompt (never AI-spelled).
+  assert.doesNotMatch(prompt, /GALACTIC/);
+  assert.match(prompt, /for the team/);
   for (const forbidden of [
     /flat sublimation texture, UV map/i,
     /No person, body, mannequin, hanger, stadium/i,
@@ -400,6 +411,32 @@ await test("the AI prompt contract still demands a finished wearable uniform", (
     assert.match(prompt, forbidden);
   }
   assert.doesNotMatch(prompt, /THREE distinct labeled designs/i, "the retired three-design board wording must be gone");
+});
+
+await test("the AI prompt uses the selected product's garment description", async () => {
+  const { buildArtworkPrompt } = load("lib/designer/openai-service.ts");
+  const generic = buildArtworkPrompt({
+    garmentType: "jersey",
+    designDescription: BRIEF,
+    teamName: "STORM",
+    style: "modern",
+    view: "front",
+    sport: "Volleyball",
+    mode: "generate",
+  });
+  const specific = buildArtworkPrompt({
+    garmentType: "jersey",
+    designDescription: BRIEF,
+    teamName: "STORM",
+    style: "modern",
+    view: "front",
+    sport: "Volleyball",
+    productGarmentDescription: "long-sleeve volleyball jersey, athletic volleyball proportions",
+    mode: "generate",
+  });
+  assert.doesNotMatch(generic, /long-sleeve volleyball jersey/);
+  assert.match(specific, /long-sleeve volleyball jersey, athletic volleyball proportions/);
+  assert.match(specific, /Match its authentic cut, sleeves, neckline, length and proportions exactly/);
 });
 
 await test("both customer entry points route through the canonical generation flow", () => {

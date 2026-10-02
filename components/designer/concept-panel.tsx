@@ -5,6 +5,7 @@ import { Button } from "@heroui/react";
 import { Check, Layers3 } from "lucide-react";
 import { getPreviewPlayer, useDesignerStore } from "@/lib/designer/store";
 import { AI_MASTER_BOARD } from "@/lib/designer/typography";
+import { getDesignerProduct } from "@/lib/designer/products";
 import { ApprovedLogoOverlay } from "./approved-logo-overlay";
 import { UniformTypographyOverlay } from "./uniform-typography-overlay";
 import { cn } from "@/lib/utils";
@@ -15,6 +16,7 @@ export function ConceptPanel() {
   const s = useDesignerStore();
   const player = getPreviewPlayer(s);
   const reduceMotion = useReducedMotion();
+  const product = getDesignerProduct(s.productId);
 
   if (!s.concepts.length) {
     return (
@@ -93,6 +95,7 @@ export function ConceptPanel() {
                     fontFamily={s.font}
                     colors={concept.colors}
                     coordinateSpace="board"
+                    typographyProfile={product?.typographyProfile}
                   />
                 </svg>
                 <span className="absolute left-2 top-2 rounded-full border border-black/[0.06] bg-white/90 px-2 py-1 text-[8.5px] font-bold backdrop-blur">

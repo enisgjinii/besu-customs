@@ -1,6 +1,8 @@
 # Besu Customs Platform
 
-A production-oriented 3D product customization platform built with Next.js, React Three Fiber, and a modular admin/API architecture.
+The primary customer experience is the **2D AI Uniform Designer** served at `/` (`components/designer/designer-page.tsx`): product selection from a 35-product catalog → AI brief → 1–4 generated concepts → choose one → refine/recolor → roster → Shopify `besu:checkout` handoff. See `docs/markdown/BESU_2D_DESIGNER_SETUP.md` for the full contract.
+
+The repository also retains the legacy 3D product customization platform (React Three Fiber, admin/API routes) for history and rollback — it is not part of the primary customer flow.
 
 This repository powers a full workflow:
 

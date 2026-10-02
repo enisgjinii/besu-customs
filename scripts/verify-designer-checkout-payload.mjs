@@ -1,32 +1,7 @@
-import fs from "node:fs";
-import path from "node:path";
-import ts from "typescript";
+import { createLoader } from "./lib/ts-loader.mjs";
 
-const root = path.resolve(import.meta.dirname, "..");
-
-function loadTypeScriptModule(relativePath, dependencies = {}) {
-  const sourcePath = path.join(root, relativePath);
-  const source = fs.readFileSync(sourcePath, "utf8");
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.CommonJS,
-    },
-    fileName: sourcePath,
-  }).outputText;
-  const module = { exports: {} };
-  const requireDependency = (specifier) => {
-    if (specifier in dependencies) return dependencies[specifier];
-    throw new Error(`Unexpected dependency in checkout harness: ${specifier}`);
-  };
-  new Function("require", "module", "exports", compiled)(requireDependency, module, module.exports);
-  return module.exports;
-}
-
-const variants = loadTypeScriptModule("lib/shopify-variants.ts");
-const checkout = loadTypeScriptModule("lib/designer/shopify-service.ts", {
-  "../shopify-variants": variants,
-});
+const load = createLoader({ stubs: {} });
+const checkout = load("lib/designer/shopify-service.ts");
 
 const state = {
   designId: "design-123",
@@ -66,8 +41,28 @@ const invalidSizeState = {
   ...state,
   roster: [{ ...state.roster[0], topSize: "4XL" }],
 };
-if (!checkout.validateCheckout(invalidSizeState).some((error) => /Shopify variant/.test(error))) {
+if (!checkout.validateCheckout(invalidSizeState).some((error) => /Shopify variant|not currently available/.test(error))) {
   throw new Error("Unmapped Shopify sizes must block checkout.");
+}
+
+// Selected-catalog-product path: a volleyball spandex product must resolve to
+// its own handle, and a basketball uniform kit must emit top+bottom items.
+const kitState = {
+  ...state,
+  productId: "basketball-uniform",
+  roster: [{ name: "Bryant", number: "24", topSize: "M", shortsSize: "L", quantity: 1 }],
+};
+const kitErrors = checkout.validateCheckout(kitState);
+if (kitErrors.length) throw new Error(`Expected a valid kit checkout state: ${kitErrors.join(" | ")}`);
+const kitPayload = checkout.buildDesignerCheckoutPayload(kitState);
+if (kitPayload.items.length !== 2) throw new Error("Expected one line item per kit component.");
+const kitHandles = kitPayload.items.map((item) => item.productHandle).sort();
+if (kitHandles[0] !== "basketball-jersey" || kitHandles[1] !== "half-short") {
+  throw new Error(`Kit resolved to wrong handles: ${kitHandles.join(", ")}`);
+}
+const spandexCommerce = checkout.resolveCommerce({ productId: "volleyball-spandex", sport: "Volleyball", garmentType: "shorts" });
+if (spandexCommerce.components[0].handle !== "volleyball-spandex") {
+  throw new Error("Volleyball spandex did not resolve to its own Shopify product.");
 }
 
 console.log(JSON.stringify({
@@ -78,4 +73,5 @@ console.log(JSON.stringify({
   hasExternalArtworkReferences: payload.items.every((item) => /^https:\/\//.test(item.properties["Front artwork URL"])),
   hasBase64ImagePayload: /base64|data:image/i.test(serialized),
   unmappedSizeBlocksCheckout: true,
+  kitComponentsResolve: true,
 }, null, 2));

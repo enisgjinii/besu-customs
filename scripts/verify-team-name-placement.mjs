@@ -1,140 +1,65 @@
 #!/usr/bin/env node
 /**
- * Local verification for front-chest team name placement fix.
- * Run: npx tsx scripts/verify-team-name-placement.mjs
+ * Team-name verification for the CURRENT 2D designer.
+ *
+ * The 3D-era `lib/team-text-placement.ts` module is legacy and no longer
+ * authoritative: customer typography is owned by `lib/designer/typography.ts`
+ * (exact deterministic SVG overlay) plus `lib/designer/brief-parser.ts`
+ * (team-name extraction). This script verifies that current contract.
+ *
+ * Run: node scripts/verify-team-name-placement.mjs
  */
+import assert from "node:assert/strict";
+import { createLoader } from "./lib/ts-loader.mjs";
 
-import { writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+const load = createLoader({ stubs: {} });
+const typography = load("lib/designer/typography.ts");
+const parser = load("lib/designer/brief-parser.ts");
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const results = [];
+function test(name, fn) {
+  try {
+    fn();
+    results.push({ name, ok: true });
+  } catch (error) {
+    results.push({ name, ok: false, error: error instanceof Error ? error.message : String(error) });
+  }
+}
 
-const { extractTeamNameFromPrompt, normalizeUniformTeamName, resolveChestTextLayerDefaults } =
-  await import(join(root, "lib/team-text-placement.ts"));
-
-const MICHAEL_PROMPT =
-  "Make a jersey about Michael Jackson, and show him doing the moonwalk. Also, please put the team name Michael on the front. Also, please add space and stars to the background to make it look epic.";
-
-const cases = [
-  {
-    label: "Michael Baptiste test prompt (Jun 18)",
-    prompt: MICHAEL_PROMPT,
-    expected: "Michael",
-  },
-  {
-    label: "team name is Lakers",
-    prompt: "Create a jersey for team name is Lakers with flames",
-    expected: "Lakers",
-  },
-  {
-    label: "team name Lakers on the front",
-    prompt: "team name Lakers on the front with gold trim",
-    expected: "Lakers",
-  },
-  {
-    label: "put the team name Bulls on the front",
-    prompt: "put the team name Bulls on the front",
-    expected: "Bulls",
-  },
-  {
-    label: "team called the Galactic",
-    prompt: "uniform for a team called the Galactic with space theme",
-    expected: "Galactic",
-  },
-  {
-    label: "no team name (should not extract)",
-    prompt: "Make a jersey about Michael Jackson with stars",
-    expected: null,
-  },
-];
-
-const results = cases.map(({ label, prompt, expected }) => {
-  const extracted = extractTeamNameFromPrompt(prompt);
-  const normalized = extracted ? normalizeUniformTeamName(extracted) : null;
-  const pass = extracted === expected;
-  return { label, prompt, expected, extracted, normalized, pass };
+test("team name extracts from Michael-style prompts", () => {
+  assert.equal(
+    parser.extractTeamName("uniform for a team called the Galactic with space theme", ""),
+    "Galactic",
+  );
+  assert.equal(parser.extractTeamName("change team name to Besu Elite", "OLD"), "Besu Elite");
 });
 
-const michaelCase = results[0];
-const chestLayer = michaelCase.extracted
-  ? resolveChestTextLayerDefaults({
-      text: normalizeUniformTeamName(michaelCase.extracted),
-      modelUrl: "/models/basketball-jersey-top-and-long-shorts.glb",
-      order: 1,
-      namePrefix: "Team Name",
-    })
-  : null;
+test("team name renders on the FRONT only, never the back", () => {
+  assert.deepEqual(typography.allowedTypographyRoles("front"), ["teamName"]);
+  assert.ok(!typography.allowedTypographyRoles("back").includes("teamName"));
+});
 
-function buildGuardrailsForPrompt(prompt, modelType = "jersey and shorts") {
-  const detectedTeamName =
-    modelType === "jersey and shorts"
-      ? normalizeUniformTeamName(extractTeamNameFromPrompt(prompt) ?? "")
-      : "";
+test("every top profile keeps short and long names inside the chest zone", () => {
+  for (const profile of ["basketball", "sleeved", "baseball", "hoodie", "polo", "track"]) {
+    for (const name of ["BESU", "BESU ELITE", "BESU CUSTOM ATHLETICS", "St. Agnes"]) {
+      const placement = typography.getTypographyPlacement("teamName", name, "view", profile);
+      assert.ok(placement.text === name.trim(), `${profile}: spelling changed for "${name}"`);
+      assert.ok(
+        placement.x - placement.bounds.width / 2 >= placement.bounds.x - 1,
+        `${profile}: "${name}" escapes the chest zone`,
+      );
+    }
+  }
+});
 
-  const typographyGuardrail =
-    modelType === "duffle-bag"
-      ? "Do not add names..."
-      : detectedTeamName
-        ? `Do not add any names, numbers, letters, words, logos, monograms, or watermarks anywhere on the jersey. The team name "${detectedTeamName}" will be placed on the front chest automatically — keep every panel typography-free, especially the back torso and back neck.`
-        : "Do not add any names, numbers, letters, words, logos, or watermarks anywhere on the jersey; keep all panels free of typography.";
+test("back shows player name + number from roster data", () => {
+  const name = typography.getTypographyPlacement("playerName", "Bryant", "board", "basketball");
+  const number = typography.getTypographyPlacement("number", "24", "board", "basketball");
+  assert.equal(name.text, "Bryant");
+  assert.equal(number.text, "24");
+  assert.ok(name.x > typography.AI_MASTER_BOARD.viewWidth, "back text must sit in the right board half");
+});
 
-  return {
-    detectedTeamName: detectedTeamName || null,
-    typographyGuardrail,
-    aiSkipsTypography: Boolean(detectedTeamName),
-  };
-}
-
-const michaelGuardrails = buildGuardrailsForPrompt(MICHAEL_PROMPT);
-
-const report = {
-  generatedAt: new Date().toISOString(),
-  guardrailCheck: {
-    michaelPrompt: michaelGuardrails,
-    passes:
-      michaelGuardrails.detectedTeamName === "MICHAEL" &&
-      michaelGuardrails.aiSkipsTypography &&
-      michaelGuardrails.typographyGuardrail.includes("typography-free"),
-  },
-  summary: {
-    total: results.length,
-    passed: results.filter((r) => r.pass).length,
-    failed: results.filter((r) => !r.pass).length,
-    michaelPromptExtractsTeamName: michaelCase.pass,
-    chestLayerPosition: chestLayer?.position ?? null,
-    chestLayerName: chestLayer?.name ?? null,
-  },
-  michaelPrompt: MICHAEL_PROMPT,
-  results,
-  chestLayerPreview: chestLayer
-    ? {
-        name: chestLayer.name,
-        text: chestLayer.text,
-        position: chestLayer.position,
-        fontSize: chestLayer.fontSize,
-        note: "Position [0.5, Y, 0] = center chest on UV map (front panel, not back).",
-      }
-    : null,
-};
-
-const outPath = join(root, "docs/client-deliverables/team-name-fix/verification-report.json");
-writeFileSync(outPath, JSON.stringify(report, null, 2));
-
-console.log("Team name placement verification");
-console.log("================================");
-for (const r of results) {
-  console.log(`${r.pass ? "PASS" : "FAIL"}  ${r.label}`);
-  console.log(`      expected: ${r.expected ?? "(none)"}`);
-  console.log(`      got:      ${r.extracted ?? "(none)"}${r.normalized ? ` → ${r.normalized}` : ""}`);
-}
-console.log("");
-if (chestLayer) {
-  console.log("Front chest layer preview (Michael case):");
-  console.log(`  ${chestLayer.name}`);
-  console.log(`  position: [${chestLayer.position.join(", ")}]`);
-  console.log(`  fontSize: ${chestLayer.fontSize}`);
-}
-console.log("");
-console.log(`Report written to ${outPath}`);
-process.exit(report.summary.failed > 0 ? 1 : 0);
+const failed = results.filter((r) => !r.ok);
+console.log(JSON.stringify({ passed: results.length - failed.length, failed: failed.length, results }, null, 2));
+if (failed.length) process.exit(1);

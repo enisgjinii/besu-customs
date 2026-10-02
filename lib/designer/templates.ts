@@ -172,10 +172,11 @@ export function resolveTemplate(input: {
   return input.view === "front" ? sleevedJerseyFront : sleevedJerseyBack;
 }
 
-/** Pieces to render for a garment selection. */
+/** Pieces to render for a garment selection. Accessories have no jersey/shorts pieces. */
 export function piecesForGarment(garmentType: GarmentType): TemplatePiece[] {
   if (garmentType === "jersey") return ["jersey"];
   if (garmentType === "shorts") return ["shorts"];
+  if (garmentType === "accessory") return [];
   return ["jersey", "shorts"];
 }
 

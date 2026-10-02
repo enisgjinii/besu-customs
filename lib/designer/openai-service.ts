@@ -10,6 +10,8 @@ export interface GenerateDesignInput {
   style: string;
   view: GarmentView;
   sport?: string;
+  /** Product-specific garment wording from the selected catalog product. */
+  productGarmentDescription?: string;
   mode?: GenerationMode;
   correction?: string;
   previousAssetUrl?: string;
@@ -59,15 +61,23 @@ function paletteClause(colors?: DesignerColors) {
   return `Use this palette as the dominant color system: primary ${colors.primary}, secondary ${colors.secondary}, accent ${colors.accent}.`;
 }
 
-function kitClause(garmentType: GarmentType, sport?: string) {
-  const sportLabel = sport || "sports";
+function kitClause(garmentType: GarmentType, sport?: string, productGarmentDescription?: string) {
+  const product = (productGarmentDescription || "").trim();
+  if (garmentType === "accessory") {
+    return product
+      ? `Render a finished ${product}, front on the left and back on the right, with matched materials, panel geometry and scale.`
+      : "Render a finished team accessory product, front on the left and back on the right, with matched materials and scale.";
+  }
   if (garmentType === "uniform") {
-    return `Render a complete coordinated ${sportLabel} uniform in BOTH halves: jersey plus matching shorts in the front presentation and the same jersey plus matching shorts in the back presentation. Keep jersey and shorts fully visible, vertically aligned, and identically scaled across both halves.`;
+    const what = product || `coordinated ${sport || "sports"} uniform`;
+    return `Render a complete ${what} in BOTH halves: jersey plus matching shorts in the front presentation and the same jersey plus matching shorts in the back presentation. Keep jersey and shorts fully visible, vertically aligned, and identically scaled across both halves.`;
   }
   if (garmentType === "shorts") {
-    return `Render finished ${sportLabel} shorts only, front on the left and back on the right, with matched cut, panel geometry and scale.`;
+    const what = product || `${sport || "sports"} shorts`;
+    return `Render finished ${what} only, front on the left and back on the right, with matched cut, panel geometry and scale.`;
   }
-  return `Render a finished ${sportLabel} jersey only, front on the left and back on the right, with matched cut, panel geometry and scale.`;
+  const what = product || `${sport || "sports"} jersey`;
+  return `Render a finished ${what} only, front on the left and back on the right, with matched cut, panel geometry and scale.`;
 }
 
 function typographyLockClause() {
@@ -99,7 +109,11 @@ function modeClause(input: GenerateDesignInput) {
   return "Generate one new master uniform concept from scratch. Treat this as a single coherent product system, not two unrelated garment ideas.";
 }
 
-function garmentFitClause(sport?: string) {
+function garmentFitClause(sport?: string, productGarmentDescription?: string) {
+  const product = (productGarmentDescription || "").trim();
+  if (product) {
+    return `The selected product is a ${product}. Match its authentic cut, sleeves, neckline, length and proportions exactly; do not substitute a different garment type.`;
+  }
   const label = (sport || "Basketball").toLowerCase();
   if (label === "basketball") {
     return "For basketball, use a sleeveless jersey with authentic basketball proportions and coordinated basketball shorts. Avoid soccer sleeves, T-shirt sleeves, hoodies, warmups or fashion-model styling unless explicitly requested.";
@@ -132,7 +146,7 @@ export function buildArtworkPrompt(input: GenerateDesignInput): string {
   return [
     DIRECT_RENDER_RULE,
     MASTER_BOARD_RULE,
-    kitClause(input.garmentType, input.sport),
+    kitClause(input.garmentType, input.sport, input.productGarmentDescription),
     `Visual design brief (artwork only): ${artworkBrief}`,
     inspiration ? `Visual inspiration (art direction only, never copy typography): ${inspiration}.` : "",
     `Style direction: ${input.style}.`,
@@ -144,7 +158,7 @@ export function buildArtworkPrompt(input: GenerateDesignInput): string {
     modeClause({ ...input, mode }),
     QUALITY_RULE,
     PRESENTATION_RULE,
-    garmentFitClause(input.sport),
+    garmentFitClause(input.sport, input.productGarmentDescription),
     NO_GENERATED_TEXT_RULE,
     "Return exactly one 1536x1024 master product-render board with only the required front-left/back-right coordinated kits, no generated wording or numbers, no third-party marks, and no duplicate garments.",
   ].filter(Boolean).join(" ");

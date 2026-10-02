@@ -9,7 +9,8 @@ interface ApprovedLogoOverlayProps {
 
 /**
  * Approved customer logos remain deterministic app-composited assets.
- * Team wording is now integrated by GPT Image 2 into the front garment itself.
+ * Team wording is likewise app-composited (never AI-spelled); the image model
+ * renders typography-free garment artwork with a reserved crest zone.
  */
 export function ApprovedLogoOverlay({ view, logoUrl }: ApprovedLogoOverlayProps) {
   if (!logoUrl || view === "back") return null;

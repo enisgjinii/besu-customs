@@ -183,11 +183,16 @@ export const useDesignerStore = create<DesignerState & Actions>()(
     }),
     {
       name: "besu-direct-ai-designer-v1",
-      // v5 moves all customer wording out of AI pixels and into deterministic SVG typography.
-      version: 5,
+      // v6 introduces the canonical 30+ product catalog: productIds are
+      // validated against it and stale generated assets from unmapped products
+      // are discarded so old localStorage can never crash the designer.
+      version: 6,
       migrate: (persisted, persistedVersion) => {
         const source = (persisted || {}) as Partial<DesignerState>;
         const fresh = createInitialState();
+        const catalogProduct = typeof source.productId === "string"
+          ? getDesignerProduct(source.productId)
+          : undefined;
         const legacyBoard = (source.concepts || []).some((concept) => concept?.id === "studio-board");
 
         // Old generated boards can contain an AI-rendered team wordmark. Clear only generated assets
@@ -196,12 +201,14 @@ export const useDesignerStore = create<DesignerState & Actions>()(
         if (legacyBoard || persistedVersion < 5) {
           return {
             ...fresh,
-            activeStep: source.productId ? 1 : 0,
-            productId: source.productId || fresh.productId,
+            activeStep: catalogProduct ? 1 : 0,
+            productId: catalogProduct ? catalogProduct.id : fresh.productId,
             style: source.style || fresh.style,
-            sport: source.sport || fresh.sport,
-            garmentType: source.garmentType || fresh.garmentType,
-            activePiece: source.activePiece || fresh.activePiece,
+            sport: catalogProduct ? catalogProduct.sport : fresh.sport,
+            garmentType: catalogProduct ? catalogProduct.garmentType : fresh.garmentType,
+            activePiece: catalogProduct
+              ? catalogProduct.garmentType === "shorts" ? "shorts" : "jersey"
+              : fresh.activePiece,
             prompt: source.prompt || "",
             inspiration: source.inspiration || "",
             teamName: source.teamName || "",
@@ -221,6 +228,20 @@ export const useDesignerStore = create<DesignerState & Actions>()(
         return {
           ...fresh,
           ...source,
+          // v6: the productId must exist in the canonical catalog. Unmapped
+          // products fall back to the default and drop stale generated assets
+          // so a renamed/removed product can never show another product's art.
+          productId: catalogProduct ? catalogProduct.id : fresh.productId,
+          sport: catalogProduct ? catalogProduct.sport : fresh.sport,
+          garmentType: catalogProduct ? catalogProduct.garmentType : fresh.garmentType,
+          activePiece: catalogProduct
+            ? catalogProduct.garmentType === "shorts" ? "shorts" : "jersey"
+            : fresh.activePiece,
+          concepts: catalogProduct && Array.isArray(source.concepts) ? source.concepts.slice(0, 4) : [],
+          selectedConceptId: catalogProduct ? source.selectedConceptId : undefined,
+          artwork: catalogProduct && source.artwork ? source.artwork : {},
+          history: catalogProduct && Array.isArray(source.history) ? source.history.slice(0, 12) : [],
+          designId: catalogProduct ? source.designId : undefined,
           activeStep: (() => {
             const saved = Number(source.activeStep);
             if (saved >= 4) return 4 as DesignerStep;
@@ -229,11 +250,9 @@ export const useDesignerStore = create<DesignerState & Actions>()(
             if (saved === 1) return 1 as DesignerStep;
             return 0 as DesignerStep;
           })(),
-          concepts: Array.isArray(source.concepts) ? source.concepts.slice(0, 4) : [],
           conceptCount: ([1, 2, 3, 4] as const).includes(Number(source.conceptCount) as 1 | 2 | 3 | 4)
             ? (Number(source.conceptCount) as 1 | 2 | 3 | 4)
             : 4,
-          history: Array.isArray(source.history) ? source.history.slice(0, 12) : [],
           roster: Array.isArray(source.roster) ? source.roster : [],
           customer: { ...fresh.customer, ...(source.customer || {}) },
           colors: { ...fresh.colors, ...(source.colors || {}) },

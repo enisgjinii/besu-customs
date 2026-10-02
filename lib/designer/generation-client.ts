@@ -1,6 +1,7 @@
 "use client";
 
 import { buildColorVariationCorrection, type GenerationMode } from "@/lib/designer/openai-service";
+import { getDesignerProduct } from "@/lib/designer/products";
 import type { ArtworkLayout, DesignConcept, DesignerColors, DesignerState, GarmentView, GenerationVersion } from "@/lib/designer/types";
 
 export const LOADING_STAGES = ["Preparing AI reference…", "Rendering uniform…", "Saving AI render…"] as const;
@@ -96,13 +97,14 @@ async function generateOne(
     body: JSON.stringify({
       garmentType: state.garmentType,
       designDescription: state.prompt,
-      // The server uses teamName to request one integrated FRONT chest wordmark from GPT Image 2.
-      // Player name/number remain separate roster data and are not generated into the master artwork.
+      // The image model renders typography-free garment artwork. Customer
+      // team/player wording is composited deterministically by the app layer.
       teamName: state.teamName,
       colors: state.colorsEnabled || mode === "color_variation" ? colors || state.colors : undefined,
       style: state.style,
       view,
       sport: state.sport,
+      productGarmentDescription: getDesignerProduct(state.productId)?.aiGarmentDescription,
       mode,
       correction: correction || undefined,
       previousAssetUrl: mode === "generate" && !correction ? undefined : state.artwork.front || state.artwork.back || undefined,

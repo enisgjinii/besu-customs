@@ -1,6 +1,6 @@
-# BESU Hybrid AI Uniform Designer
+# BESU 2D AI Uniform Designer
 
-Production customer flow for Besu Customs: GPT Image 2 creates the garment artwork and integrates the team wordmark directly into the FRONT jersey. Approved uploaded logos remain app-composited, while player name/number stay as structured roster data instead of being baked into the master image. Four distinct master concepts are generated, one is selected, then that same master render can be refined or recolored before roster, export, and Shopify checkout.
+Production customer flow for Besu Customs: GPT Image 2 creates typography-free garment artwork, and the application composites exact customer wording deterministically. Approved uploaded logos remain app-composited, while team/player names and numbers stay as structured roster data instead of being baked into the master image. Four distinct master concepts are generated, one is selected, then that same master render can be refined or recolored before roster, export, and Shopify checkout.
 
 ## Customer journey
 
@@ -22,11 +22,11 @@ Refine, Roster, and Order are locked until `selectedConceptId` exists. Selecting
 - basketball uses sleeveless jersey + matching shorts;
 - the render is a professional ecommerce/product presentation, not a flat texture, UV map, sketch or random sample;
 - the image model renders **no team name, player name, player number, labels, pseudo-text, fake letters, sponsors or invented logos**;
-- the FRONT chest contains one AI-integrated team wordmark with no floating app text layer;
-- the BACK stays free of player name/number so roster personalization remains separate;
+- the FRONT upper-chest region is kept visually usable as a typography safe zone, and the application renders the exact customer team name there deterministically — never AI-spelled, never floating outside the garment;
+- the BACK upper-name and central-number regions are likewise kept usable, and the application renders roster player name/number there deterministically;
 - an uploaded approved logo is composited by BESU, not hallucinated by the image model.
 
-The free-form brief is sanitized so the team name is not repeated unpredictably, then the exact literal is supplied once through a dedicated GPT Image 2 front-wordmark rule. The prompt explicitly forbids floating labels, plaques, duplicate text, pseudo-letters and any extra wording. Uploaded logos are still composited by `components/designer/approved-logo-overlay.tsx`.
+The free-form brief is sanitized so the literal team name never reaches the image model (it is replaced with "the team"). Exact customer wording is owned end-to-end by the deterministic SVG overlay in `components/designer/uniform-typography-overlay.tsx`, with product-aware chest zones defined in `lib/designer/typography.ts` (`TYPOGRAPHY_PROFILES`). Uploaded logos are still composited by `components/designer/approved-logo-overlay.tsx`.
 
 ## Front/back presentation
 
@@ -37,7 +37,7 @@ The free-form brief is sanitized so the team name is not repeated unpredictably,
 - `generate` — create a new master concept from the visual brief.
 - `refine` — edit the selected master render and keep every unmentioned element stable.
 - `color_variation` — edit the selected master render with a geometry lock; only the palette should change.
-- team-name-only edits — run one tightly scoped GPT Image 2 reference-image edit that updates only the front chest wordmark.
+- team-name changes — instant local overlay updates only; they never trigger AI regeneration.
 
 ## Architecture
 
@@ -62,6 +62,15 @@ The existing checkout handoff remains `{ type: "besu:checkout", payload }`. Team
 
 PNG/SVG/PDF/ZIP remain available. Production capture exports fitted true front/back crops from the selected master image. The compact jsPDF production report includes both views, design metadata, palette, pricing, roster, contact details and notes.
 
+## Product catalog and commerce (canonical model)
+
+The selected `DesignerProduct` in `lib/designer/products.ts` is the single source of truth for product UI, pricing, Shopify checkout, AI prompt context, typography placement and preview. The catalog holds 35 customer-facing selections across Basketball, Volleyball, Soccer, Baseball, Flag Football, Track, Training and Accessories.
+
+- Each product lists real Shopify components (`handle` values all exist in `SHOPIFY_VARIANTS_BY_PRODUCT`). Kits (e.g. Basketball Uniform = `basketball-jersey` + `half-short`) emit one checkout line item per component — never a magic set handle with no variants.
+- Kits use an intentional bundle price when one is defined (never the component sum); otherwise the price is the component sum. The order estimate (`lib/designer/order-pricing.ts`) and checkout resolve from the same product, so they cannot disagree.
+- Sizes translate per handle: `track-crop` uses its own X-Small…2XL scale (3XL unavailable and blocks checkout); `backpack` / `duffle-bag` / `baseball-caps` resolve to `Default Title`. The roster form only asks for sizes the selected product needs.
+- `NEXT_PUBLIC_SHOPIFY_PARENT_ORIGIN` must be a valid HTTPS URL in production. The app sends `{ type: "besu:checkout", payload }` and only reports success after the Shopify theme receiver replies `{ type: "besu:checkout:ack", ok: true }` (see `lib/designer/shopify-service.ts` for the exact receiver contract, which lives outside this repository).
+
 ## Environment
 
 ```text
@@ -72,6 +81,10 @@ NEXT_PUBLIC_SHOPIFY_PARENT_ORIGIN=
 
 `OPENAI_API_KEY` remains server-only. The image model is deliberately hard-pinned in server code to `gpt-image-2`; there is no environment override or fallback model.
 
+`OPENAI_API_KEY` remains server-only. The image model is deliberately hard-pinned in server code to `gpt-image-2`; there is no environment override or fallback model.
+
+Generated PNGs are saved locally (`.designer-assets/`) or returned inline on serverless — no Supabase/Blob storage is required for the designer flow. The Supabase keys in `.env.example` belong to legacy admin/3D routes only.
+
 ## Verification
 
 ```bash
@@ -81,7 +94,7 @@ pnpm test:designer
 pnpm build
 ```
 
-`pnpm test:designer` verifies the no-AI-typography prompt contract, fixed master-board front/back rules, exact SVG typography, edit-based color preservation, four-concept selection flow, Shopify payload integrity and storage rules. `.github/workflows/designer-quality.yml` runs the same lint/type/test/build gate for designer changes.
+`pnpm test:designer` verifies the no-AI-typography prompt contract, fixed master-board front/back rules, exact SVG typography (including product-aware chest zones), edit-based color preservation, four-concept selection flow, the 35-product catalog commerce contract (valid Shopify handles, kit line items, size availability, product-driven pricing), Shopify payload integrity and storage rules. `.github/workflows/designer-quality.yml` runs the same lint/type/test/build gate for designer changes.
 
 The repository also keeps `scripts/qa-designer-flow.mjs` for browser-level desktop/tablet/mobile flow verification.
 
@@ -91,10 +104,10 @@ The repository also keeps `scripts/qa-designer-flow.mjs` for browser-level deskt
 2. Describe the visual theme without relying on AI to spell customer text.
 3. Generate four concepts and confirm all four use the same professional presentation, proportions and front-left/back-right layout.
 4. Confirm no concept contains AI-generated fake words, numbers, sponsor marks or invented logos.
-5. Confirm the generated team wordmark is visually correct and integrated directly into the front chest artwork with no floating label or plate.
+5. Confirm the exact team name appears cleanly inside the FRONT chest zone via the app typography layer (not AI-spelled), with no floating label or plate.
 6. Select a concept and switch Front/Back without dragging or zooming.
 7. Add a roster player and confirm player name/number render only on the back.
 8. Apply a new palette and confirm the edit uses the selected master render as reference and preserves design geometry.
 9. Apply a targeted visual refinement and confirm front/back remain one synchronized design system.
-10. Export front/back and confirm the generated team wordmark is integrated on the FRONT, no floating text plate appears, and the compact PDF contains the full production/order summary.
+10. Export front/back and confirm the exact team name renders on the FRONT via the app overlay with no floating text plate, and the compact PDF contains the full production/order summary.
 11. Confirm Shopify retains the selected design ID, master artwork URL, team name, player name and player number as separate structured data.

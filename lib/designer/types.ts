@@ -1,4 +1,4 @@
-export type GarmentType = "jersey" | "shorts" | "uniform";
+export type GarmentType = "jersey" | "shorts" | "uniform" | "accessory";
 export type GarmentView = "front" | "back";
 export type DesignerStep = 0 | 1 | 2 | 3 | 4;
 export type DesignStyle = "modern" | "minimal" | "geometric" | "retro" | "aggressive";

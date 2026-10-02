@@ -20,13 +20,14 @@ const colorsSchema = z.object({
 
 const schema = z
   .object({
-    garmentType: z.enum(["jersey", "shorts", "uniform"]),
+    garmentType: z.enum(["jersey", "shorts", "uniform", "accessory"]),
     designDescription: z.string().trim().min(8).max(800),
     teamName: z.string().trim().min(1).max(60),
     colors: colorsSchema.optional(),
     style: z.enum(["modern", "minimal", "geometric", "retro", "aggressive"]).default("modern"),
     view: z.enum(["front", "back"]),
     sport: z.string().trim().max(40).optional(),
+    productGarmentDescription: z.string().trim().max(200).optional(),
     mode: z.enum(["generate", "refine", "color_variation"]).default("generate"),
     correction: z.string().trim().max(400).optional(),
     previousAssetUrl: z.string().max(12_000_000).optional(),
@@ -158,6 +159,7 @@ async function requestOpenAiImage(
     style: input.style,
     view: input.view,
     sport: input.sport,
+    productGarmentDescription: input.productGarmentDescription,
     mode: input.mode,
     correction: input.correction,
     previousAssetUrl: input.previousAssetUrl,

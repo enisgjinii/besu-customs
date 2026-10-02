@@ -78,26 +78,18 @@ export const PRICING_RULES: Record<string, PriceConfig> = {
 export function getProductPrice(productId: string | null, method: PrintingMethod): number {
   if (!productId) return 0;
 
-  // Debug logging
-  console.log("[PRICING] productId:", productId, "method:", method);
-
   // 1. Try exact match first
   if (PRICING_RULES[productId]) {
     const config = PRICING_RULES[productId];
-    const price = method === "embroidered" ? (config.embroidered ?? config.sublimated) : config.sublimated;
-    console.log("[PRICING]  Exact match:", productId, "-> $" + price);
-    return price;
+    return method === "embroidered" ? (config.embroidered ?? config.sublimated) : config.sublimated;
   }
 
   // 2. Normalize ID to kebab-case for matching
   const idKey = productId.toLowerCase().trim().replace(/\s+/g, "-");
-  console.log("[PRICING] Normalized:", idKey);
 
   if (PRICING_RULES[idKey]) {
     const config = PRICING_RULES[idKey];
-    const price = method === "embroidered" ? (config.embroidered ?? config.sublimated) : config.sublimated;
-    console.log("[PRICING]  Normalized match:", idKey, "-> $" + price);
-    return price;
+    return method === "embroidered" ? (config.embroidered ?? config.sublimated) : config.sublimated;
   }
 
   // 3. Partial match: check if normalized ID contains any of our keys
@@ -108,20 +100,15 @@ export function getProductPrice(productId: string | null, method: PrintingMethod
   for (const key of sortedKeys) {
     if (idKey.includes(key)) {
       const config = PRICING_RULES[key];
-      const price = method === "embroidered" ? (config.embroidered ?? config.sublimated) : config.sublimated;
-      console.log("[PRICING]  Partial match:", key, "in", idKey, "-> $" + price);
-      return price;
+      return method === "embroidered" ? (config.embroidered ?? config.sublimated) : config.sublimated;
     }
   }
 
   // 4. Default fallback
-  console.log("[PRICING]  No match, using default");
   const defaultConfig = PRICING_RULES["default"];
-  const price = method === "embroidered"
+  return method === "embroidered"
     ? defaultConfig.embroidered ?? defaultConfig.sublimated
     : defaultConfig.sublimated;
-  console.log("[PRICING] Default price: $" + price);
-  return price;
 }
 
 export function calculateTotalPrice(
@@ -133,8 +120,9 @@ export function calculateTotalPrice(
   return unitPrice * quantity;
 }
 
-// Map a designer sport/garment to a PRICING_RULES product key.
-// Mirrors SPORT_PRODUCT in shopify-service so the estimator matches checkout.
+// Legacy sport/garment fallback for designer states that predate the canonical
+// product catalog (no resolvable productId). New code must resolve pricing from
+// the selected DesignerProduct instead — see priceForDesignerProduct below.
 const SPORT_PRICING_PRODUCT: Record<string, Record<string, string>> = {
   Basketball: { jersey: "basketball-jersey", shorts: "half-short", uniform: "basketball-jersey" },
   Soccer: { jersey: "soccer-vneck", shorts: "standard-bottom", uniform: "soccer-jersey-shorts" },
@@ -148,6 +136,24 @@ const SPORT_PRICING_PRODUCT: Record<string, Record<string, string>> = {
 export function resolvePricingProductId(sport: string | null, garmentType: string): string {
   const bySport = (sport && SPORT_PRICING_PRODUCT[sport]) || SPORT_PRICING_PRODUCT.Basketball;
   return bySport[garmentType] || bySport.jersey || "default";
+}
+
+/**
+ * Canonical unit price for a selected catalog product.
+ * Kits use their intentional bundle price when one is defined (never the
+ * component sum); singles use the component price. UI estimates and checkout
+ * must both flow through this so they cannot disagree.
+ */
+export function priceForDesignerProduct(
+  product: { components: Array<{ handle: string }>; bundlePriceKey?: string } | undefined,
+  method: PrintingMethod,
+): number {
+  if (!product) return 0;
+  if (product.bundlePriceKey && PRICING_RULES[product.bundlePriceKey]) {
+    const config = PRICING_RULES[product.bundlePriceKey];
+    return method === "embroidered" ? (config.embroidered ?? config.sublimated) : config.sublimated;
+  }
+  return product.components.reduce((sum, component) => sum + getProductPrice(component.handle, method), 0);
 }
 
 // Helper to check if a product supports embroidery

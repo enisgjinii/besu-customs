@@ -4,33 +4,15 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import ts from "typescript";
 import assert from "node:assert/strict";
+import { createLoader } from "./lib/ts-loader.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 
-function loadTypeScriptModule(relativePath, dependencies = {}) {
-  const sourcePath = path.join(root, relativePath);
-  const source = fs.readFileSync(sourcePath, "utf8");
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-    fileName: sourcePath,
-  }).outputText;
-  const module = { exports: {} };
-  const requireDependency = (specifier) => {
-    if (specifier in dependencies) return dependencies[specifier];
-    if (specifier.startsWith("./") || specifier.startsWith("../")) {
-      const resolved = path.normalize(path.join(path.dirname(sourcePath), specifier + (specifier.endsWith(".ts") ? "" : ".ts")));
-      const alt = resolved.endsWith(".ts") ? resolved : resolved + ".ts";
-      const file = fs.existsSync(alt) ? alt : resolved.replace(/\.ts$/, "") + ".tsx";
-      if (fs.existsSync(file) || fs.existsSync(alt)) {
-        return loadTypeScriptModule(path.relative(root, fs.existsSync(alt) ? alt : file), dependencies);
-      }
-    }
-    throw new Error(`Unexpected dependency in ${relativePath}: ${specifier}`);
-  };
-  new Function("require", "module", "exports", compiled)(requireDependency, module, module.exports);
-  return module.exports;
+const load = createLoader({ stubs: {} });
+
+function loadTypeScriptModule(relativePath) {
+  return load(relativePath);
 }
 
 const results = [];
@@ -43,11 +25,7 @@ const openai = loadTypeScriptModule("lib/designer/openai-service.ts");
 const parser = loadTypeScriptModule("lib/designer/brief-parser.ts");
 const typography = loadTypeScriptModule("lib/designer/typography.ts");
 const pathMock = Object.assign(path, { default: path });
-const storage = loadTypeScriptModule("lib/designer/storage-service.ts", {
-  path: pathMock,
-  "node:path": pathMock,
-  "node:fs/promises": { mkdir: async () => {}, writeFile: async () => {} },
-});
+const storage = load("lib/designer/storage-service.ts");
 
 test("brief parser preserves exact team wording and recognizes text-only edits", () => {
   assert.equal(
@@ -202,8 +180,7 @@ test("jsPDF export is compact, landscape, and serializes the production SVG view
 });
 
 test("Shopify payload still carries exact team/player data separately from AI artwork", () => {
-  const variants = loadTypeScriptModule("lib/shopify-variants.ts");
-  const checkout = loadTypeScriptModule("lib/designer/shopify-service.ts", { "../shopify-variants": variants });
+  const checkout = load("lib/designer/shopify-service.ts");
   const state = {
     designId: "design-galactic",
     productId: "basketball-uniform",

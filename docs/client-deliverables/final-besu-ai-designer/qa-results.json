@@ -1,25 +1,35 @@
 {
-  "ranAt": "2026-08-29T03:27:07.173Z",
+  "ranAt": "2026-10-02T12:08:01.754Z",
   "baseUrl": "http://localhost:3200",
   "mode": "DESIGNER_MOCK_AI=true (deterministic preview renderer)",
-  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/152.0.0.0 Safari/537.36",
-  "passed": 32,
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+  "passed": 34,
   "failed": 0,
   "checks": [
     {
       "name": "designer shell renders on the public route",
       "ok": true,
-      "detail": "v17-studio-minimal"
+      "detail": "v18-unified-order"
     },
     {
       "name": "product step lists production products and basketball uniform is selected",
       "ok": true,
-      "detail": "18 products, default \"Basketball Uniform\""
+      "detail": "44 products, default \"All\""
     },
     {
       "name": "product change resets any prior design state",
       "ok": true,
       "detail": "jersey <-> uniform switch clears concepts"
+    },
+    {
+      "name": "product preview visibly changes with each selection (client regression)",
+      "ok": true,
+      "detail": "jersey(basketball-jersey) -> spandex(spandex) -> hoodie(hoodie)"
+    },
+    {
+      "name": "catalog offers 30+ products with working sport filters",
+      "ok": true,
+      "detail": "35 products, volleyball filter -> 6"
     },
     {
       "name": "brief step accepts the team name and design brief",
@@ -39,7 +49,7 @@
     {
       "name": "no concept is auto-selected and Refine/Roster/Order are locked",
       "ok": true,
-      "detail": "Refine, Roster and Order disabled with aria-disabled=true"
+      "detail": "Refine and Order disabled with aria-disabled=true"
     },
     {
       "name": "selecting a concept updates the preview, designId and unlocks downstream steps",
@@ -74,7 +84,7 @@
     {
       "name": "order review captures customer details and validates the order",
       "ok": true,
-      "detail": "Product | Brief | Choose | Refine | Roster | Order | Order | Review | Files | Team | GALACTIC | Qty | 5 | Colors | Name "
+      "detail": "BESU | AI Uniform Studio | GPT Image 2 | 01 | Product | 02 | Brief | 03 | Choose | 04 | Refine | 05 | Order | Order | Pr"
     },
     {
       "name": "export panel offers PNG, SVG, PDF and ZIP for the current design",
@@ -84,22 +94,22 @@
     {
       "name": "PNG export renders the current design at the preview's aspect ratio",
       "ok": true,
-      "detail": "2400x1600 raster from the current render"
+      "detail": "2400x3200 raster from the current render"
     },
     {
       "name": "Shopify checkout posts a besu:checkout payload carrying the current design",
       "ok": true,
-      "detail": "designId 1d8f6ec3-491f-4988-8b2d-624de6b1de3f, 2 items [2,3], variants 51354887192854, 51354887127318"
+      "detail": "designId 25026c51-707a-4196-ae3f-898828d98648, 4 items [2,2,3,3], variants 51354887192854, 51354892009750, 51354887127318, 51354891944214"
     },
     {
       "name": "keyboard focus reaches the concept cards and prompt input",
       "ok": true,
-      "detail": "19 focusable controls, prompt focusable"
+      "detail": "45 focusable controls, prompt focusable"
     },
     {
       "name": "interactive controls expose labels and state",
       "ok": true,
-      "detail": "15 buttons and 5 inputs all labelled"
+      "detail": "37 buttons and 11 inputs all labelled"
     },
     {
       "name": "reduced motion is honoured",
@@ -109,42 +119,42 @@
     {
       "name": "Desktop (1440x900) renders the Choose step correctly",
       "ok": true,
-      "detail": "4 cards, no overflow, 6 tabs reachable"
+      "detail": "4 cards, no overflow, 5 tabs reachable"
     },
     {
       "name": "Laptop (1280x800) renders the Choose step correctly",
       "ok": true,
-      "detail": "4 cards, no overflow, 6 tabs reachable"
+      "detail": "4 cards, no overflow, 5 tabs reachable"
     },
     {
       "name": "Tablet portrait (820x1180) renders the Choose step correctly",
       "ok": true,
-      "detail": "4 cards, no overflow, 6 tabs reachable"
+      "detail": "4 cards, no overflow, 5 tabs reachable"
     },
     {
       "name": "Tablet landscape (1180x820) renders the Choose step correctly",
       "ok": true,
-      "detail": "4 cards, no overflow, 6 tabs reachable"
+      "detail": "4 cards, no overflow, 5 tabs reachable"
     },
     {
       "name": "Mobile (390x844) renders the Choose step correctly",
       "ok": true,
-      "detail": "4 cards, no overflow, 6 tabs reachable"
+      "detail": "4 cards, no overflow, 5 tabs reachable"
     },
     {
       "name": "Small mobile (360x800) renders the Choose step correctly",
       "ok": true,
-      "detail": "4 cards, no overflow, 6 tabs reachable"
+      "detail": "4 cards, no overflow, 5 tabs reachable"
     },
     {
       "name": "Mobile 375 (375x812) renders the Choose step correctly",
       "ok": true,
-      "detail": "4 cards, no overflow, 6 tabs reachable"
+      "detail": "4 cards, no overflow, 5 tabs reachable"
     },
     {
       "name": "mobile roster form is usable",
       "ok": true,
-      "detail": "3 inputs, min height 44px, no overflow"
+      "detail": "9 inputs, min height 44px, no overflow"
     },
     {
       "name": "mobile order step is usable",
