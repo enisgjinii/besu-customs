@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { createClient } from "@supabase/supabase-js";
+import { put } from "@vercel/blob";
 
 const pngSignature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 
@@ -87,16 +87,15 @@ export function isLocalDesignerAssetUrl(value: string, origin: string) {
 }
 
 export function durableStorageConfig() {
-  const url = process.env.DESIGNER_STORAGE_URL?.trim();
-  const key = process.env.DESIGNER_STORAGE_SERVICE_KEY?.trim();
-  const bucket = process.env.DESIGNER_STORAGE_BUCKET?.trim() || "designer-artwork";
-  if (!url || !key) return null;
-  const parsed = new URL(url);
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.pathname !== "/") {
-    throw new DesignerStorageError("Artwork storage URL must be an HTTPS origin.", "storage_not_configured");
+  const token = process.env.BLOB_READ_WRITE_TOKEN?.trim();
+  const configuredId = process.env.BLOB_STORE_ID?.trim().replace(/^store_/, "");
+  const tokenId = token?.match(/^vercel_blob_rw_([a-zA-Z0-9]+)_/)?.[1];
+  const storeId = configuredId || tokenId;
+  if (!token && !(configuredId && process.env.VERCEL_OIDC_TOKEN)) return null;
+  if (!storeId || !/^[a-zA-Z0-9]+$/.test(storeId) || (tokenId && configuredId && tokenId.toLowerCase() !== configuredId.toLowerCase())) {
+    throw new DesignerStorageError("Artwork Blob store configuration is invalid.", "storage_not_configured");
   }
-  if (!/^[a-z0-9_-]+$/i.test(bucket)) throw new DesignerStorageError("Invalid artwork bucket.", "storage_not_configured");
-  return { url: parsed.origin, key, bucket };
+  return { storeId, origin: `https://${storeId.toLowerCase()}.public.blob.vercel-storage.com` };
 }
 
 export function assertArtworkStorageConfigured() {
@@ -110,8 +109,8 @@ export function isDurableDesignerAssetUrl(value: string) {
   if (!config) return false;
   try {
     const asset = new URL(value);
-    return asset.origin === config.url && !asset.search && !asset.hash &&
-      new RegExp(`^/storage/v1/object/public/${config.bucket}/generated/\\d{4}-\\d{2}-\\d{2}/[a-zA-Z0-9_-]+\\.png$`).test(asset.pathname);
+    return asset.origin === config.origin && !asset.username && !asset.password && !asset.search && !asset.hash &&
+      /^\/generated\/\d{4}-\d{2}-\d{2}\/[a-zA-Z0-9_-]+\.png$/.test(asset.pathname);
   } catch { return false; }
 }
 
@@ -152,15 +151,22 @@ export async function storeGeneratedAsset(
 
   const config = durableStorageConfig();
   if (config) {
-    const client = createClient(config.url, config.key, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(30_000) }) },
-    });
-    const { error } = await client.storage.from(config.bucket).upload(normalizedPath, bytes, {
-      contentType: "image/png", upsert: false, cacheControl: "31536000",
-    });
-    if (error) throw new DesignerStorageError("Could not save artwork. Please try again.", "storage_error");
-    return { url: client.storage.from(config.bucket).getPublicUrl(normalizedPath).data.publicUrl, path: normalizedPath, bucket: config.bucket };
+    try {
+      const asset = await put(normalizedPath, Buffer.from(bytes), {
+        access: "public",
+        contentType: "image/png",
+        addRandomSuffix: false,
+        allowOverwrite: false,
+        cacheControlMaxAge: 31536000,
+        abortSignal: AbortSignal.timeout(30_000),
+      });
+      if (!isDurableDesignerAssetUrl(asset.url)) {
+        throw new DesignerStorageError("Artwork storage returned an unexpected asset URL.", "storage_error");
+      }
+      return { url: asset.url, path: asset.pathname, bucket: config.storeId };
+    } catch {
+      throw new DesignerStorageError("Could not save artwork. Please try again.", "storage_error");
+    }
   }
   if (process.env.NODE_ENV === "production") assertArtworkStorageConfigured();
 

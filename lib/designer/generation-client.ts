@@ -63,10 +63,19 @@ type GenerateOptions = {
 let inFlightRequestId: string | null = null;
 export function isGenerationInFlight() { return Boolean(inFlightRequestId); }
 
+class GenerationError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+    this.name = "GenerationError";
+  }
+}
+
+const BATCH_BLOCKING_CODES = new Set(["storage_not_configured", "missing_openai_key", "invalid_openai_key", "insufficient_quota"]);
+
 function friendlyError(code?: string, fallback?: string) {
   const messages: Record<string, string> = {
     missing_openai_key: "AI generation is not configured yet. Add the production OpenAI key, or enable mock mode for local testing.",
-    storage_not_configured: "AI render storage failed. Try generating again.",
+    storage_not_configured: "AI generation is unavailable because artwork storage is not configured. Contact the store.",
     invalid_openai_key: "AI generation is unavailable because the service credentials were rejected. Contact the store.",
     invalid_previous_asset: "This AI uniform render is no longer available. Generate or select a uniform again before requesting an edit.",
     rate_limited: "Direct AI generation is temporarily busy. Wait a moment and try again.",
@@ -129,7 +138,7 @@ async function generateOne(
       });
       return generateOne(state, view, mode, colors, correction, requestId, signal, layout, conceptIndex, attempt + 1);
     }
-    throw new Error(friendlyError(data.code, data.error));
+    throw new GenerationError(friendlyError(data.code, data.error), data.code);
   }
   if (typeof data.id !== "string" || typeof data.assetUrl !== "string" || typeof data.createdAt !== "string") {
     throw new Error("The image service returned an incomplete design. Please try again.");
@@ -213,12 +222,13 @@ export async function generateConceptSet(options: {
   const concepts = new Array<DesignConcept>(count);
   let mock = false;
   const failures: string[] = [];
+  let batchBlocked = false;
 
   try {
     const baseBrief = options.state.prompt.trim().slice(0, MAX_CONCEPT_BASE_BRIEF);
     // Render one direction at a time. This avoids upstream contention for multi-concept requests
     // and keeps progress/order deterministic without changing single-concept behaviour.
-    for (let offset = 0; offset < directions.length; offset += CONCEPT_GENERATION_CONCURRENCY) {
+    for (let offset = 0; offset < directions.length && !batchBlocked; offset += CONCEPT_GENERATION_CONCURRENCY) {
       const batch = directions.slice(offset, offset + CONCEPT_GENERATION_CONCURRENCY);
       await Promise.all(
         batch.map(async (preset, batchIndex) => {
@@ -265,6 +275,13 @@ export async function generateConceptSet(options: {
             options.onConcept?.(concepts.filter(Boolean), mock);
           } catch (error) {
             if (options.signal?.aborted) throw error;
+            if (error instanceof GenerationError && error.code && BATCH_BLOCKING_CODES.has(error.code)) {
+              // Shared configuration failures cannot be recovered by trying another concept.
+              if (!concepts.some(Boolean)) throw error;
+              batchBlocked = true;
+              failures.push(error.message);
+              return;
+            }
             failures.push(`${preset.label}: ${error instanceof Error ? error.message : "Generation failed."}`);
           }
         }),

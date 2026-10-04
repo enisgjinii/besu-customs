@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { launch, createPage, sleep } from "./lib/cdp.mjs";
 const base = process.argv[2] || "http://localhost:3200";
 const session = await launch();
@@ -52,5 +53,7 @@ try {
     console.log(`PASS mobile selected product generation/typography/order: ${product}`);
   }
   assert.equal(page.pageExceptions.length, 0, page.pageExceptions.join("\n"));
-  fs.writeFileSync("docs/client-deliverables/final-besu-ai-designer/product-qa-results.json", JSON.stringify({ mock: true, results }, null, 2));
+  const output = process.env.BESU_QA_OUTPUT_DIR || "docs/client-deliverables/final-besu-ai-designer";
+  fs.mkdirSync(output, { recursive: true });
+  fs.writeFileSync(path.join(output, "product-qa-results.json"), JSON.stringify({ mock: true, results }, null, 2));
 } finally { await session.browser.close(); }

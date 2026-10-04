@@ -41,6 +41,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
+    if (!pngSignature.every((byte, index) => bytes[index] === byte)) {
+      throw toError("invalid_upload", "Logo must contain a valid PNG image.");
+    }
+
     const id = crypto.randomUUID();
     const stored = await storeGeneratedAsset(bytes, id, { publicOrigin: req.nextUrl.origin });
     return NextResponse.json({ id, assetUrl: stored.url, path: stored.path, localAsset: Boolean(stored.local) });

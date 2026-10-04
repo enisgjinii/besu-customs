@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { createLoader } from "./lib/ts-loader.mjs";
-const load = createLoader();
+let blobUpload;
+let blobFailure = false;
+const load = createLoader({ stubs: { "@vercel/blob": { put: async (pathname, bytes, options) => {
+  blobUpload = { pathname, bytes, options };
+  if (blobFailure) throw new Error("private diagnostic");
+  return { url: `https://teststore.public.blob.vercel-storage.com/${pathname}`, pathname };
+} } } });
 const { useDesignerStore: store, sanitizePersistedDesignerState: sanitize } = load("lib/designer/store.ts");
 const client = load("lib/designer/generation-client.ts");
 const commerce = load("lib/designer/shopify-service.ts");
@@ -22,6 +28,22 @@ assert.equal(calls, 4);
 assert.equal(result.concepts.length, 3);
 assert.equal(result.failures.length, 1);
 assert.deepEqual(progressive, [1, 2, 3]);
+assert.equal(client.isGenerationInFlight(), false);
+for (const code of ["storage_not_configured", "missing_openai_key", "invalid_openai_key", "insufficient_quota"]) {
+  let blockedCalls = 0;
+  globalThis.fetch = async () => { blockedCalls++; return Response.json({ code }, { status: 503 }); };
+  await assert.rejects(client.generateConceptSet({ state: base, count: 4 }), code === "storage_not_configured" ? /storage is not configured/ : undefined);
+  assert.equal(blockedCalls, 1, `${code} must stop the concept batch`);
+  assert.equal(client.isGenerationInFlight(), false);
+}
+let partialBlockedCalls = 0;
+globalThis.fetch = async () => ++partialBlockedCalls === 1
+  ? Response.json({ id: "preserved", assetUrl: "https://app.test/preserved.png", createdAt: new Date().toISOString() })
+  : Response.json({ code: "storage_not_configured" }, { status: 503 });
+const partialBlocked = await client.generateConceptSet({ state: base, count: 4 });
+assert.equal(partialBlockedCalls, 2);
+assert.equal(partialBlocked.concepts.length, 1);
+assert.equal(partialBlocked.failures.length, 1);
 assert.equal(client.isGenerationInFlight(), false);
 let sentTeam;
 globalThis.fetch = async (_, init) => {
@@ -58,22 +80,61 @@ emit("https://store.test", parent, true);
 assert.equal((await ack).ok, true);
 assert.equal(listeners.size, 0);
 assert.equal((await commerce.awaitCheckoutAck(5)).ok, false);
-process.env.DESIGNER_STORAGE_URL = "https://storage.test";
-process.env.DESIGNER_STORAGE_SERVICE_KEY = "test-only";
-assert.equal(storage.isAllowedDesignerAssetUrl("https://storage.test/storage/v1/object/public/designer-artwork/generated/2026-10-03/design.png"), true);
-assert.equal(storage.isAllowedDesignerAssetUrl("https://storage.test/storage/v1/object/public/other/generated/2026-10-03/design.png"), false);
+const oldBlobToken = process.env.BLOB_READ_WRITE_TOKEN;
+const oldStoreId = process.env.BLOB_STORE_ID;
+const oldOidc = process.env.VERCEL_OIDC_TOKEN;
+process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_teststore_testonly";
+delete process.env.BLOB_STORE_ID;
+delete process.env.VERCEL_OIDC_TOKEN;
+assert.equal(storage.isAllowedDesignerAssetUrl("https://teststore.public.blob.vercel-storage.com/generated/2026-10-03/design.png"), true);
+for (const url of [
+  "https://otherstore.public.blob.vercel-storage.com/generated/2026-10-03/design.png",
+  "https://teststore.public.blob.vercel-storage.com/other/design.png",
+  "https://teststore.public.blob.vercel-storage.com/generated/2026-10-03/design.png?query=1",
+  "https://user@teststore.public.blob.vercel-storage.com/generated/2026-10-03/design.png",
+  "https://storage.test/storage/v1/object/public/designer-artwork/generated/2026-10-03/design.png",
+]) assert.equal(storage.isAllowedDesignerAssetUrl(url), false);
 const png = new Uint8Array([137,80,78,71,13,10,26,10,0]);
-let upload = false;
-globalThis.fetch = async (url, init) => { upload = String(url).includes("/storage/v1/object/designer-artwork/generated/") && init.method === "POST"; return Response.json({ Key: "test" }); };
 const saved = await storage.storeGeneratedAsset(png, "test-design", { publicOrigin: "https://app.test" });
-assert.equal(upload, true);
-assert.equal(saved.bucket, "designer-artwork");
-assert.equal(saved.url.startsWith("https://storage.test/"), true);
-delete process.env.DESIGNER_STORAGE_URL;
-delete process.env.DESIGNER_STORAGE_SERVICE_KEY;
+assert.equal(saved.bucket, "teststore");
+assert.equal(storage.isDurableDesignerAssetUrl(saved.url), true);
+assert.equal(blobUpload.options.access, "public");
+assert.equal(blobUpload.options.allowOverwrite, false);
+assert.equal(blobUpload.options.addRandomSuffix, false);
+assert.equal(blobUpload.options.contentType, "image/png");
+assert.ok(blobUpload.options.abortSignal instanceof AbortSignal);
+assert.deepEqual(new Uint8Array(blobUpload.bytes), png);
+blobFailure = true;
+await assert.rejects(storage.storeGeneratedAsset(png, "failed-design", { publicOrigin: "https://app.test" }), error => error.code === "storage_error" && !error.message.includes("private diagnostic"));
+blobFailure = false;
+process.env.BLOB_STORE_ID = "store_wrongstore";
+assert.throws(() => storage.durableStorageConfig(), /configuration is invalid/);
+delete process.env.BLOB_READ_WRITE_TOKEN;
+process.env.BLOB_STORE_ID = "store_teststore";
+process.env.VERCEL_OIDC_TOKEN = "test-oidc";
+assert.equal(storage.durableStorageConfig().storeId, "teststore");
+delete process.env.BLOB_READ_WRITE_TOKEN;
+delete process.env.BLOB_STORE_ID;
+delete process.env.VERCEL_OIDC_TOKEN;
+assert.equal(storage.durableStorageConfig(), null);
+const oldVercel = process.env.VERCEL;
+process.env.VERCEL = "1";
+assert.throws(() => storage.assertArtworkStorageConfigured(), error => error.code === "storage_not_configured");
+if (oldVercel === undefined) delete process.env.VERCEL; else process.env.VERCEL = oldVercel;
+await assert.rejects(storage.storeGeneratedAsset(new Uint8Array([1, 2, 3]), "bad-png", { publicOrigin: "https://app.test" }), error => error.code === "invalid_asset");
+for (const [key, value] of Object.entries({ BLOB_READ_WRITE_TOKEN: oldBlobToken, BLOB_STORE_ID: oldStoreId, VERCEL_OIDC_TOKEN: oldOidc })) {
+  if (value === undefined) delete process.env[key]; else process.env[key] = value;
+}
 globalThis.fetch = originalFetch;
 globalThis.window = originalWindow;
 if (originalOrigin === undefined) delete process.env.NEXT_PUBLIC_SHOPIFY_PARENT_ORIGIN; else process.env.NEXT_PUBLIC_SHOPIFY_PARENT_ORIGIN = originalOrigin;
+const logoRoute = load("app/api/designer/logo/route.ts");
+const invalidLogo = new FormData();
+invalidLogo.set("file", new File(["not a PNG"], "logo.png", { type: "image/png" }));
+const invalidLogoRequest = new Request("https://app.test/api/designer/logo", { method: "POST", body: invalidLogo });
+const invalidLogoResponse = await logoRoute.POST(invalidLogoRequest);
+assert.equal(invalidLogoResponse.status, 400);
+assert.equal((await invalidLogoResponse.json()).code, "invalid_upload");
 const generationRoute = load("app/api/designer/generate/route.ts");
 const oldMock = process.env.DESIGNER_MOCK_AI;
 process.env.DESIGNER_MOCK_AI = "true";

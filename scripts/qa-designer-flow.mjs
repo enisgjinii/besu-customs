@@ -19,11 +19,10 @@ import JSZip from "jszip";
 import { launch, createPage, sleep } from "./lib/cdp.mjs";
 
 const BASE = process.argv[2] || "http://localhost:3200";
-const EVIDENCE = path.resolve(
-  import.meta.dirname,
-  "..",
-  "docs/client-deliverables/final-besu-ai-designer/evidence",
-);
+const EVIDENCE = path.resolve(process.env.BESU_QA_OUTPUT_DIR || path.join(
+  import.meta.dirname, "..", "docs/client-deliverables/final-besu-ai-designer",
+), "evidence");
+fs.mkdirSync(EVIDENCE, { recursive: true });
 
 /**
  * BESU_QA_LIVE=1 runs the same journey against the live image model instead of the deterministic

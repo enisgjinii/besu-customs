@@ -81,17 +81,21 @@ NEXT_PUBLIC_SHOPIFY_PARENT_ORIGIN=
 
 `OPENAI_API_KEY` remains server-only. The image model is deliberately hard-pinned in server code to `gpt-image-2`; there is no environment override or fallback model.
 
-Local development saves PNGs under `.designer-assets/`. Production on Vercel requires durable Supabase Storage, using the existing SDK:
+Local development saves PNGs under `.designer-assets/`. Production uses **Vercel Blob**, with no Supabase dependency in designer storage.
+
+Connect a **public** Blob store named `besu-designer-artwork` to this Vercel project for Production and Preview. Configure either:
 
 ```text
-DESIGNER_STORAGE_URL=https://<project>.supabase.co
-DESIGNER_STORAGE_SERVICE_KEY=<server-only service key>
-DESIGNER_STORAGE_BUCKET=designer-artwork
+BLOB_READ_WRITE_TOKEN=<server-only Blob read/write token>
 ```
 
-Create a public bucket dedicated to typography-free garment artwork and approved logos. Limit it to PNG and 20 MB. Do not grant anonymous write/delete policies. UUID object names provide unguessable URLs; public reads are intentional so artwork remains available to Shopify and production staff without expiring signed links. Do not place customer contact or roster data in this bucket. Configure retention and backups to match order fulfilment requirements. Generate/edit responses contain durable URLs; edits accept only the configured bucket's generated PNG path. Missing storage blocks serverless generation **before** calling OpenAI. Upload failure never silently falls back to ephemeral artwork.
+or `BLOB_STORE_ID` with Vercel-managed `VERCEL_OIDC_TOKEN`. The SDK handles OIDC automatically; do not copy OIDC tokens manually. Redeploy after connecting storage. The Blob store ID is derived from a standard static token when `BLOB_STORE_ID` is absent.
 
-The development inline fallback is not a production order store. Browser persistence strips inline assets; stale selections without usable artwork are cleared during hydration. No storage credentials are exposed to clients. Dedicated designer settings intentionally do not reuse legacy admin credentials.
+Store only PNG garment artwork and approved logos, maximum 20 MB. Uploads run server-side with a 30-second deadline and immutable UUID paths. Public URLs are intentional for Shopify fulfilment and do not expire. Do not upload customer contact/roster data. No client-upload endpoint or public write credentials are exposed. Refinement accepts only generated PNG paths in this configured store; another Blob store is rejected. Upload failure never falls back to ephemeral production artwork. Missing configuration blocks generation before OpenAI.
+
+The development inline fallback is not a production order store. Browser persistence strips inline assets; stale selections without artwork are cleared during hydration. Old Supabase artwork URLs are no longer accepted for refinement; regenerate those designs. Legacy admin/auth integrations are outside the designer storage migration.
+
+Reference: https://vercel.com/docs/vercel-blob/using-blob-sdk
 
 ## Verification
 
