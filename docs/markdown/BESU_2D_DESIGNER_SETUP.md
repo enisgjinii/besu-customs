@@ -89,7 +89,9 @@ Connect a **public** Blob store named `besu-designer-artwork` to this Vercel pro
 BLOB_READ_WRITE_TOKEN=<server-only Blob read/write token>
 ```
 
-or `BLOB_STORE_ID` with Vercel-managed `VERCEL_OIDC_TOKEN`. The SDK handles OIDC automatically; do not copy OIDC tokens manually. Redeploy after connecting storage. The Blob store ID is derived from a standard static token when `BLOB_STORE_ID` is absent.
+or `BLOB_STORE_ID` with Vercel-managed OIDC. At runtime Vercel supplies the token in `x-vercel-oidc-token`; the generation and logo routes pass it to the storage preflight and SDK. `VERCEL_OIDC_TOKEN` is the build/local alternative. Do not copy OIDC tokens manually. Redeploy after connecting storage. The Blob store ID is derived from a standard static token when `BLOB_STORE_ID` is absent.
+
+Generation and reference-image edits use `gpt-image-2`, high quality, a `1536x1024` PNG and `background: "opaque"`. The live production account rejected transparency, so the artwork prompt uses a neutral studio board. Never silently substitute preview artwork when a provider request fails.
 
 Store only PNG garment artwork and approved logos, maximum 20 MB. Uploads run server-side with a 30-second deadline and immutable UUID paths. Public URLs are intentional for Shopify fulfilment and do not expire. Do not upload customer contact/roster data. No client-upload endpoint or public write credentials are exposed. Refinement accepts only generated PNG paths in this configured store; another Blob store is rejected. Upload failure never falls back to ephemeral production artwork. Missing configuration blocks generation before OpenAI.
 

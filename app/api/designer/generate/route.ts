@@ -181,7 +181,9 @@ async function requestOpenAiImage(
     prompt,
     size,
     quality: "high",
-    background: "transparent",
+    // GPT Image 2 rejects transparency for this production account. A neutral
+    // opaque studio board also keeps front/back preview presentation consistent.
+    background: "opaque",
     output_format: "png",
   };
 

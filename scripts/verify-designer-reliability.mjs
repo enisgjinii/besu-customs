@@ -157,6 +157,41 @@ assert.equal((await generationRoute.POST(request("{}", { "content-length": "1200
 const valid = await generationRoute.POST(request(JSON.stringify({ ...input, productId: "track-crop", requestId: crypto.randomUUID() })));
 assert.equal(valid.status, 200);
 assert.ok((await valid.json()).assetUrl.includes("product=track-crop"));
+// Exercise actual provider request construction for all three operations. The
+// live account rejects transparent backgrounds for the pinned GPT Image 2 model.
+const providerEnv = { OPENAI_API_KEY: process.env.OPENAI_API_KEY, BLOB_READ_WRITE_TOKEN: process.env.BLOB_READ_WRITE_TOKEN, BLOB_STORE_ID: process.env.BLOB_STORE_ID };
+process.env.DESIGNER_MOCK_AI = "false";
+process.env.OPENAI_API_KEY = "test-provider-key";
+process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_teststore_testonly";
+delete process.env.BLOB_STORE_ID;
+let providerRequest;
+globalThis.fetch = async (url, init) => {
+  if (url.includes("api.openai.com")) {
+    providerRequest = { url, body: init.body };
+    return Response.json({ data: [{ b64_json: Buffer.from(png).toString("base64") }] });
+  }
+  return new Response(png, { headers: { "content-type": "image/png" } });
+};
+for (const mode of ["generate", "refine", "color_variation"]) {
+  const body = { ...input, productId: "basketball-uniform", mode, colors: { primary: "#101820", secondary: "#00A3FF", accent: "#FFFFFF" }, requestId: crypto.randomUUID(), ...(mode !== "generate" ? { previousAssetUrl: "https://teststore.public.blob.vercel-storage.com/generated/2026-10-03/design.png", correction: "Preserve structure and change panels" } : {}) };
+  const response = await generationRoute.POST(request(JSON.stringify(body)));
+  assert.equal(response.status, 200, `${mode} provider path succeeds`);
+  assert.equal((await response.json()).mock, false);
+  const upstream = mode === "generate" ? JSON.parse(providerRequest.body) : Object.fromEntries(providerRequest.body.entries());
+  assert.equal(upstream.model, "gpt-image-2");
+  assert.equal(upstream.background, "opaque");
+  assert.equal(upstream.output_format, "png");
+  assert.equal(upstream.size, "1536x1024");
+  assert.equal(upstream.quality, "high");
+  if (mode !== "generate") {
+    assert.ok(providerRequest.url.endsWith("/edits"));
+    assert.deepEqual(new Uint8Array(await upstream.image.arrayBuffer()), png);
+  }
+}
+globalThis.fetch = originalFetch;
+for (const [key, value] of Object.entries(providerEnv)) {
+  if (value === undefined) delete process.env[key]; else process.env[key] = value;
+}
 if (oldMock === undefined) delete process.env.DESIGNER_MOCK_AI; else process.env.DESIGNER_MOCK_AI = oldMock;
 const emailRoute = load("app/api/designer/order-confirmation/route.ts");
 const oldToken = process.env.DESIGNER_ORDER_CONFIRMATION_TOKEN;
