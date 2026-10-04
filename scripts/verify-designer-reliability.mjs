@@ -120,6 +120,13 @@ assert.equal(storage.durableStorageConfig(), null);
 const oldVercel = process.env.VERCEL;
 process.env.VERCEL = "1";
 assert.throws(() => storage.assertArtworkStorageConfigured(), error => error.code === "storage_not_configured");
+process.env.BLOB_STORE_ID = "store_teststore";
+assert.equal(storage.durableStorageConfig().storeId, "teststore");
+assert.throws(() => storage.assertArtworkStorageConfigured(), error => error.code === "storage_not_configured");
+storage.assertArtworkStorageConfigured("runtime-header-oidc");
+await storage.storeGeneratedAsset(png, "oidc-header-design", { publicOrigin: "https://app.test", oidcToken: "runtime-header-oidc" });
+assert.equal(blobUpload.options.oidcToken, "runtime-header-oidc");
+delete process.env.BLOB_STORE_ID;
 if (oldVercel === undefined) delete process.env.VERCEL; else process.env.VERCEL = oldVercel;
 await assert.rejects(storage.storeGeneratedAsset(new Uint8Array([1, 2, 3]), "bad-png", { publicOrigin: "https://app.test" }), error => error.code === "invalid_asset");
 for (const [key, value] of Object.entries({ BLOB_READ_WRITE_TOKEN: oldBlobToken, BLOB_STORE_ID: oldStoreId, VERCEL_OIDC_TOKEN: oldOidc })) {

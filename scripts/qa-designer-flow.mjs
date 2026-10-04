@@ -36,7 +36,7 @@ const RESULT = path.join(EVIDENCE, "..", LIVE ? "live-qa-results.json" : "qa-res
 
 const TEAM = "GALACTIC";
 const BRIEF =
-  "Sleeveless basketball uniform jersey and matching shorts for GALACTIC. Outer-space theme with a moon, comets and dynamic cosmic energy. Premium professional basketball presentation with black, electric blue and white.";
+  "Premium black and deep-space basketball uniform with electric blue cosmic energy, subtle moon and comet details, sharp modern panel geometry, professional ecommerce presentation. Keep the chest visually clean for exact application-rendered team typography.";
 
 const VIEWPORTS = [
   { id: "desktop", label: "Desktop", width: 1440, height: 900, mobile: false },
@@ -72,6 +72,28 @@ async function check(name, fn) {
 const session = await launch();
 const page = createPage(session);
 await page.init();
+const generationEvidence = [];
+const generationStarts = new Map();
+const responseReads = [];
+session.on((message) => {
+  const event = message.params;
+  if (message.method === "Network.requestWillBeSent" && event.request.url.includes("/api/designer/generate")) {
+    const payload = JSON.parse(event.request.postData || "{}");
+    generationStarts.set(event.requestId, { startedAt: event.timestamp, mode: payload.mode, productId: payload.productId });
+  }
+  if (message.method === "Network.responseReceived" && generationStarts.has(event.requestId)) {
+    generationStarts.get(event.requestId).status = event.response.status;
+  }
+  if (message.method === "Network.loadingFinished" && generationStarts.has(event.requestId)) {
+    const request = generationStarts.get(event.requestId);
+    responseReads.push(session.send("Network.getResponseBody", { requestId: event.requestId }).then(({ body, base64Encoded }) => {
+      const result = JSON.parse(base64Encoded ? Buffer.from(body, "base64").toString("utf8") : body);
+      const evidence = { ...request, durationSeconds: Math.round((event.timestamp - request.startedAt) * 1000) / 1000, result };
+      generationEvidence.push(evidence);
+      console.log(`AI ${request.mode}: HTTP ${request.status}, ${evidence.durationSeconds}s, mock=${result.mock}`);
+    }));
+  }
+});
 
 /** Reads live designer state out of the running app. */
 const state = () =>
@@ -214,7 +236,7 @@ await check("brief step accepts the team name and design brief", async () => {
   await page.type("aside textarea", BRIEF);
   const stored = await state();
   if (stored.teamName !== TEAM) throw new Error(`team stored as ${stored.teamName}`);
-  if (!stored.prompt.includes("Outer-space")) throw new Error("brief not stored");
+  if (stored.prompt !== BRIEF) throw new Error("brief not stored");
   return `team ${stored.teamName}, ${stored.prompt.length} char brief`;
 });
 await shot("02-desktop-ai-brief.png");
@@ -329,7 +351,7 @@ const selectedBeforeRefine = await state();
 await check("natural-language refinement edits the selected render", async () => {
   await openStep("Refine");
   await page.waitFor("aside textarea");
-  await page.type("aside textarea", "Add a moon detail near the lower jersey and sharpen the comet trails.");
+  await page.type("aside textarea", "Make the cosmic side panels slightly more aggressive while preserving the same garment structure and existing design identity.");
   await page.clickText("aside button", "Refine with GPT Image 2");
   await page.waitForCondition(
     `(JSON.parse(localStorage.getItem("besu-direct-ai-designer-v1")||"{}").state||{}).history?.length >= 1`,
@@ -537,6 +559,7 @@ await check("actual PNG/SVG/PDF/ZIP downloads contain the approved artwork and m
 // Reuse the accepted real artwork across viewport checks instead of charging for
 // a second concept batch solely to exercise responsive layouts.
 const acceptedFlowSnapshot = await page.evaluate(`return localStorage.getItem("besu-direct-ai-designer-v1");`);
+if (LIVE && acceptedFlowSnapshot) fs.writeFileSync(path.join(EVIDENCE, "..", "live-accepted-state.json"), acceptedFlowSnapshot);
 await check("Shopify checkout posts a besu:checkout payload carrying the current design", async () => {
   // The designer only posts to a parent frame. Reuse the app's own origin as that parent so
   // window.parent differs from window and the real postMessage path executes.
@@ -822,7 +845,9 @@ record("no uncaught page exceptions", page.pageExceptions.length === 0, page.pag
 record("no unexpected console errors", noisyConsole.length === 0, noisyConsole.slice(0, 3).join(" | "));
 record("no failed network requests", noisyNetwork.length === 0, noisyNetwork.slice(0, 3).join(" | "));
 
-const failed = checks.filter((c) => !c.ok);
+await Promise.all(responseReads);
+if (LIVE) record("all six AI operations return real durable artwork", generationEvidence.length === 6 && generationEvidence.every(({ status, result }) => status === 200 && result.mock === false && result.localAsset === false && result.inlineAsset === false && /^https:\/\/[^/]+\.public\.blob\.vercel-storage\.com\/generated\//.test(result.assetUrl)), `${generationEvidence.length} completed responses`);
+const finalFailures = checks.filter((c) => !c.ok);
 const summary = {
   ranAt: new Date().toISOString(),
   baseUrl: BASE,
@@ -830,12 +855,13 @@ const summary = {
     ? "live production image model (DESIGNER_MOCK_AI=false)"
     : "DESIGNER_MOCK_AI=true (deterministic preview renderer)",
   browser: session.browser.version,
-  passed: checks.length - failed.length,
-  failed: failed.length,
+  passed: checks.length - finalFailures.length,
+  failed: finalFailures.length,
   checks,
   responsive,
   screenshots,
   totalGenerationRequests: page.generationRequests(),
+  generationEvidence,
   consoleErrors: noisyConsole,
   failedRequests: noisyNetwork,
   pageExceptions: page.pageExceptions,
@@ -845,4 +871,4 @@ fs.mkdirSync(path.dirname(RESULT), { recursive: true });
 fs.writeFileSync(RESULT, JSON.stringify(summary, null, 2));
 console.log(`\n${summary.passed} passed, ${summary.failed} failed. Results: ${RESULT}`);
 await session.browser.close();
-if (failed.length) process.exitCode = 1;
+if (finalFailures.length) process.exitCode = 1;

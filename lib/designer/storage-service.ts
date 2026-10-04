@@ -91,15 +91,18 @@ export function durableStorageConfig() {
   const configuredId = process.env.BLOB_STORE_ID?.trim().replace(/^store_/, "");
   const tokenId = token?.match(/^vercel_blob_rw_([a-zA-Z0-9]+)_/)?.[1];
   const storeId = configuredId || tokenId;
-  if (!token && !(configuredId && process.env.VERCEL_OIDC_TOKEN)) return null;
+  // A connected store identifies the allowed artwork origin. Runtime OIDC is
+  // supplied by Vercel in the request header, rather than an environment value.
+  if (!token && !configuredId) return null;
   if (!storeId || !/^[a-zA-Z0-9]+$/.test(storeId) || (tokenId && configuredId && tokenId.toLowerCase() !== configuredId.toLowerCase())) {
     throw new DesignerStorageError("Artwork Blob store configuration is invalid.", "storage_not_configured");
   }
   return { storeId, origin: `https://${storeId.toLowerCase()}.public.blob.vercel-storage.com` };
 }
 
-export function assertArtworkStorageConfigured() {
-  if (isServerlessRuntime() && !durableStorageConfig()) {
+export function assertArtworkStorageConfigured(oidcToken?: string) {
+  if (isServerlessRuntime() && (!durableStorageConfig() ||
+    !(process.env.BLOB_READ_WRITE_TOKEN?.trim() || process.env.VERCEL_OIDC_TOKEN?.trim() || oidcToken?.trim()))) {
     throw new DesignerStorageError("Durable artwork storage must be configured before generating customer designs.", "storage_not_configured");
   }
 }
@@ -124,7 +127,7 @@ export function isAllowedDesignerAssetUrl(value: string, origin?: string) {
 export async function storeGeneratedAsset(
   bytes: Uint8Array,
   id: string,
-  options?: { publicOrigin?: string },
+  options?: { publicOrigin?: string; oidcToken?: string },
 ): Promise<StoredAsset> {
   if (!bytes.byteLength || bytes.byteLength > 20 * 1024 * 1024) {
     throw new DesignerStorageError(
@@ -151,8 +154,10 @@ export async function storeGeneratedAsset(
 
   const config = durableStorageConfig();
   if (config) {
+    assertArtworkStorageConfigured(options?.oidcToken);
     try {
       const asset = await put(normalizedPath, Buffer.from(bytes), {
+        ...(options?.oidcToken ? { oidcToken: options.oidcToken } : {}),
         access: "public",
         contentType: "image/png",
         addRandomSuffix: false,

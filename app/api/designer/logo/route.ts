@@ -47,7 +47,10 @@ export async function POST(req: NextRequest) {
     }
 
     const id = crypto.randomUUID();
-    const stored = await storeGeneratedAsset(bytes, id, { publicOrigin: req.nextUrl.origin });
+    const stored = await storeGeneratedAsset(bytes, id, {
+      publicOrigin: req.nextUrl.origin,
+      oidcToken: req.headers.get("x-vercel-oidc-token") || undefined,
+    });
     return NextResponse.json({ id, assetUrl: stored.url, path: stored.path, localAsset: Boolean(stored.local) });
   } catch (error) {
     const typed = error as Error & { code?: string; status?: number };

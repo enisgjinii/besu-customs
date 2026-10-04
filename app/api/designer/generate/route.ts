@@ -322,7 +322,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(mock);
     }
 
-    assertArtworkStorageConfigured();
+    assertArtworkStorageConfigured(req.headers.get("x-vercel-oidc-token") || undefined);
     const controller = new AbortController();
     const abortFromClient = () => controller.abort();
     if (req.signal.aborted) controller.abort();
@@ -378,6 +378,7 @@ export async function POST(req: NextRequest) {
 
     const stored = await storeGeneratedAsset(Uint8Array.from(Buffer.from(encoded, "base64")), id, {
       publicOrigin: req.nextUrl.origin,
+      oidcToken: req.headers.get("x-vercel-oidc-token") || undefined,
     });
     const response = {
       id,
