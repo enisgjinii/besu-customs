@@ -2,6 +2,7 @@
 import jsPDF from "jspdf";
 import JSZip from "jszip";
 import type { DesignerState } from "./types";
+import { getDesignerProduct } from "./products";
 import { buildOrderBreakdown } from "./order-pricing";
 
 export interface ProductionCaptures {
@@ -286,9 +287,10 @@ function productionPdf(state: DesignerState, previewData?: { front: string; back
   const notes = state.customer.notes.trim();
   const rosterPageSize = 5;
   const remainingRoster = Math.max(0, state.roster.length - rosterPageSize);
-  const needsDetailsPage = remainingRoster > 0 || notes.length > 120;
-  const totalPages = needsDetailsPage ? 2 : 1;
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
+  const noteLines: string[] = doc.splitTextToSize(notes || "No notes", 80);
+  const continuationPages = Math.max(Math.ceil(remainingRoster / 22), notes.length > 120 ? Math.ceil(noteLines.length / 10) : 0);
+  const totalPages = 1 + continuationPages;
 
   drawPdfHeader(doc, state, 1, totalPages);
 
@@ -312,7 +314,7 @@ function productionPdf(state: DesignerState, previewData?: { front: string; back
   pdfLabel(doc, "Team", state.teamName || "—", 190, 50, 39);
   pdfLabel(doc, "Design ID", state.designId || "Draft", 236, 50, 42);
   pdfLabel(doc, "Direction", selectedConcept?.label || "Selected design", 190, 65, 39);
-  pdfLabel(doc, "Product", `${state.sport} ${state.garmentType}`, 236, 65, 42);
+  pdfLabel(doc, "Product", getDesignerProduct(state.productId)?.name || `${state.sport} ${state.garmentType}`, 236, 65, 42);
   pdfLabel(doc, "Style", state.style, 190, 80, 39);
   pdfLabel(doc, "Quantity", `${total} pcs`, 236, 80, 42);
   pdfLabel(doc, "Unit estimate", pricing.formattedUnitPrice, 190, 95, 39);
@@ -362,17 +364,16 @@ function productionPdf(state: DesignerState, previewData?: { front: string; back
   doc.text(`Generated ${new Date().toLocaleDateString("en-US")}  •  BESU AI Uniform Studio  •  GPT Image 2`, 12, 204);
   doc.text("Production-ready artwork packet", 285, 204, { align: "right" });
 
-  if (needsDetailsPage) {
+  for (let continuation = 0; continuation < continuationPages; continuation += 1) {
     doc.addPage();
-    drawPdfHeader(doc, state, 2, totalPages);
+    drawPdfHeader(doc, state, continuation + 2, totalPages);
 
     pdfCard(doc, 12, 34, 175, 161);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(9.5);
     doc.setTextColor(28, 28, 26);
     doc.text("ROSTER CONTINUED", 18, 43);
-    const rowsPerContinuation = Math.min(22, Math.max(1, state.roster.length - rosterPageSize));
-    drawRosterTable(doc, state, 18, 49, 163, rosterPageSize, rowsPerContinuation);
+    drawRosterTable(doc, state, 18, 49, 163, rosterPageSize + continuation * 22, 22);
 
     pdfCard(doc, 192, 34, 93, 161);
     doc.setFont("helvetica", "bold");
@@ -393,8 +394,7 @@ function productionPdf(state: DesignerState, previewData?: { front: string; back
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7.2);
     doc.setTextColor(45, 45, 42);
-    const noteLines = doc.splitTextToSize(notes || "No notes", 80);
-    doc.text(noteLines.slice(0, 10), 198, 155, { lineHeightFactor: 1.15 });
+    doc.text(noteLines.slice(continuation * 10, (continuation + 1) * 10), 198, 155, { lineHeightFactor: 1.15 });
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(6.4);
@@ -435,6 +435,10 @@ export async function downloadProductionBundle(state: DesignerState, captures: P
   zip.file(`${prefix}-PRODUCTION.pdf`, pdf);
   const orderData = JSON.stringify({
     designId: state.designId || null,
+    productId: state.productId,
+    productName: getDesignerProduct(state.productId)?.name,
+    selectedConceptId: state.selectedConceptId,
+    pricing: buildOrderBreakdown(state, "sublimated"),
     garmentType: state.garmentType,
     sport: state.sport,
     style: state.style,

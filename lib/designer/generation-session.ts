@@ -6,6 +6,7 @@ export type GenerationKind = "generate" | "refine" | "color_variation" | "";
 
 type GenerationSession = {
   busy: boolean;
+  status: "idle" | "generating" | "refining" | "recoloring" | "complete" | "failed" | "cancelled";
   stage: string;
   error: string;
   mockMode: boolean;
@@ -20,6 +21,7 @@ type GenerationSession = {
 
 const idle = {
   busy: false,
+  status: "idle" as const,
   stage: "",
   error: "",
   mockMode: false,
@@ -28,10 +30,10 @@ const idle = {
 
 export const useGenerationSession = create<GenerationSession>((set) => ({
   ...idle,
-  start: (kind, stage = "Generating…") => set({ busy: true, stage, error: "", kind }),
+  start: (kind, stage = "Generating…") => set({ busy: true, status: kind === "refine" ? "refining" : kind === "color_variation" ? "recoloring" : "generating", stage, error: "", kind }),
   setStage: (stage) => set({ stage }),
-  succeed: (mockMode) => set({ ...idle, mockMode }),
-  fail: (error) => set({ busy: false, stage: "", error, kind: "" }),
+  succeed: (mockMode) => set({ ...idle, status: "complete", mockMode }),
+  fail: (error) => set({ busy: false, status: "failed", stage: "", error, kind: "" }),
   clearError: () => set({ error: "" }),
   reset: () => set(idle),
 }));

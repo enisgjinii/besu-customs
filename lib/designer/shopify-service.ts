@@ -127,6 +127,7 @@ export function resolveCommerce(state: Pick<DesignerState, "productId" | "sport"
       legacy: false,
     };
   }
+  if (state.productId) throw new Error("The selected product is unavailable. Choose a product again.");
   const bySport = LEGACY_SPORT_PRODUCT[state.sport] || LEGACY_SPORT_PRODUCT.Basketball;
   const garment = state.garmentType as keyof typeof bySport;
   const handle = (typeof garment === "string" && bySport[garment]) || bySport.jersey;
@@ -327,23 +328,10 @@ export const CHECKOUT_MESSAGE_TYPE = "besu:checkout";
 export const CHECKOUT_ACK_TYPE = "besu:checkout:ack";
 
 /**
- * Exact contract for the receiving Shopify theme snippet (external code that
- * lives outside this repository):
- *
- *   window.addEventListener("message", (event) => {
- *     if (event.origin !== "https://<your-app-domain>") return;
- *     const message = event.data;
- *     if (!message || message.type !== "besu:checkout") return;
- *     try {
- *       const items = message.payload.items
- *         .filter((item) => Number.isInteger(item.variant_id))
- *         .map((item) => ({ id: item.variant_id, quantity: item.quantity, properties: item.properties }));
- *       // POST items to /cart/add.js, then redirect to /checkout
- *       event.source.postMessage({ type: "besu:checkout:ack", ok: true }, event.origin);
- *     } catch (error) {
- *       event.source.postMessage({ type: "besu:checkout:ack", ok: false, error: String(error) }, event.origin);
- *     }
- *   });
+ * The parent theme must validate every component, await Shopify's cart response,
+ * then reply { type: "besu:checkout:ack", ok: boolean } to the exact app origin.
+ * A successful ACK confirms the cart operation, not payment or a completed order.
+ * See docs/markdown/BESU_SHOPIFY_RECEIVER.md for the deployable receiver specification.
  */
 export function sendDesignerCheckout(state: DesignerState) {
   const errors = validateCheckout(state); if (errors.length) return { ok: false, errors };
@@ -370,7 +358,7 @@ export function sendDesignerCheckout(state: DesignerState) {
  * Resolves true only when a matching besu:checkout:ack arrives; resolves false
  * on timeout so the UI never reports success from postMessage() alone.
  */
-export function awaitCheckoutAck(timeoutMs = 8000): Promise<{ ok: boolean; error?: string }> {
+export function awaitCheckoutAck(timeoutMs = 8000, send?: () => { ok: boolean; errors: string[] }): Promise<{ ok: boolean; error?: string }> {
   if (typeof window === "undefined") return Promise.resolve({ ok: false, error: "Checkout acknowledgement is unavailable." });
   return new Promise((resolve) => {
     const timer = window.setTimeout(() => {
@@ -379,11 +367,22 @@ export function awaitCheckoutAck(timeoutMs = 8000): Promise<{ ok: boolean; error
     }, timeoutMs);
     function onMessage(event: MessageEvent) {
       const data = event.data as { type?: string; ok?: boolean; error?: string } | null;
-      if (!data || data.type !== CHECKOUT_ACK_TYPE) return;
+      const configured = process.env.NEXT_PUBLIC_SHOPIFY_PARENT_ORIGIN?.trim();
+      const expectedOrigin = configured ? new URL(configured).origin : window.location.origin;
+      if (event.source !== window.parent || event.origin !== expectedOrigin) return;
+      if (!data || data.type !== CHECKOUT_ACK_TYPE || typeof data.ok !== "boolean") return;
       window.clearTimeout(timer);
       window.removeEventListener("message", onMessage);
       resolve(data.ok ? { ok: true } : { ok: false, error: data.error || "The Shopify store rejected the order." });
     }
     window.addEventListener("message", onMessage);
+    if (send) {
+      const result = send();
+      if (!result.ok) {
+        window.clearTimeout(timer);
+        window.removeEventListener("message", onMessage);
+        resolve({ ok: false, error: result.errors[0] });
+      }
+    }
   });
 }

@@ -17,6 +17,10 @@ on:
       - "scripts/verify-designer-checkout-payload.mjs"
       - "scripts/verify-four-concepts.mjs"
       - "scripts/verify-hybrid-designer-flow.mjs"
+      - "scripts/verify-designer-reliability.mjs"
+      - "scripts/verify-team-name-placement.mjs"
+      - "scripts/verify-designer-catalog.mjs"
+      - "scripts/verify-designer-generation-route.mjs"
       - "package.json"
       - "pnpm-lock.yaml"
   pull_request:
@@ -29,6 +33,10 @@ on:
       - "scripts/verify-designer-checkout-payload.mjs"
       - "scripts/verify-four-concepts.mjs"
       - "scripts/verify-hybrid-designer-flow.mjs"
+      - "scripts/verify-designer-reliability.mjs"
+      - "scripts/verify-team-name-placement.mjs"
+      - "scripts/verify-designer-catalog.mjs"
+      - "scripts/verify-designer-generation-route.mjs"
       - "package.json"
       - "pnpm-lock.yaml"
 

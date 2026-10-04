@@ -1,9 +1,9 @@
 {
-  "ranAt": "2026-10-02T12:08:01.754Z",
+  "ranAt": "2026-10-03T20:42:32.937Z",
   "baseUrl": "http://localhost:3200",
   "mode": "DESIGNER_MOCK_AI=true (deterministic preview renderer)",
-  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
-  "passed": 34,
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.8010.12 Safari/537.36",
+  "passed": 37,
   "failed": 0,
   "checks": [
     {
@@ -84,7 +84,7 @@
     {
       "name": "order review captures customer details and validates the order",
       "ok": true,
-      "detail": "BESU | AI Uniform Studio | GPT Image 2 | 01 | Product | 02 | Brief | 03 | Choose | 04 | Refine | 05 | Order | Order | Pr"
+      "detail": "BESU | AI Uniform Studio | Test preview | 01 | Product | 02 | Brief | 03 | Choose | 04 | Refine | 05 | Order | Order | P"
     },
     {
       "name": "export panel offers PNG, SVG, PDF and ZIP for the current design",
@@ -97,19 +97,24 @@
       "detail": "2400x3200 raster from the current render"
     },
     {
+      "name": "actual PNG/SVG/PDF/ZIP downloads contain the approved artwork and metadata",
+      "ok": true,
+      "detail": "6 files decoded successfully; evidence retained at /var/folders/h8/4998kk_55f7fvl23rz2ssg780000gn/T/besu-exports-PBlYPx"
+    },
+    {
       "name": "Shopify checkout posts a besu:checkout payload carrying the current design",
       "ok": true,
-      "detail": "designId 25026c51-707a-4196-ae3f-898828d98648, 4 items [2,2,3,3], variants 51354887192854, 51354892009750, 51354887127318, 51354891944214"
+      "detail": "designId 69c2357e-95d9-4153-af54-c9a564df3b9c, 4 items [2,2,3,3], variants 51354887192854, 51354892009750, 51354887127318, 51354891944214"
     },
     {
       "name": "keyboard focus reaches the concept cards and prompt input",
       "ok": true,
-      "detail": "45 focusable controls, prompt focusable"
+      "detail": "44 focusable controls, prompt focusable"
     },
     {
       "name": "interactive controls expose labels and state",
       "ok": true,
-      "detail": "37 buttons and 11 inputs all labelled"
+      "detail": "36 buttons and 11 inputs all labelled"
     },
     {
       "name": "reduced motion is honoured",
@@ -138,6 +143,16 @@
     },
     {
       "name": "Mobile (390x844) renders the Choose step correctly",
+      "ok": true,
+      "detail": "4 cards, no overflow, 5 tabs reachable"
+    },
+    {
+      "name": "Mobile 430 (430x932) renders the Choose step correctly",
+      "ok": true,
+      "detail": "4 cards, no overflow, 5 tabs reachable"
+    },
+    {
+      "name": "Wide desktop (1920x1080) renders the Choose step correctly",
       "ok": true,
       "detail": "4 cards, no overflow, 5 tabs reachable"
     },
@@ -216,6 +231,24 @@
     },
     {
       "viewport": "Mobile 390x844",
+      "concepts": 4,
+      "overflow": 0,
+      "promptVisible": true,
+      "canvasVisible": true,
+      "cardsReadable": true,
+      "smallTouchTargets": 0
+    },
+    {
+      "viewport": "Mobile 430 430x932",
+      "concepts": 4,
+      "overflow": 0,
+      "promptVisible": true,
+      "canvasVisible": true,
+      "cardsReadable": true,
+      "smallTouchTargets": 0
+    },
+    {
+      "viewport": "Wide desktop 1920x1080",
       "concepts": 4,
       "overflow": 0,
       "promptVisible": true,

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLayoutEffect, useRef } from "react";
 import type { DesignerColors, GarmentType, GarmentView } from "@/lib/designer/types";
 import {
   getTypographyPlacement,
@@ -36,17 +37,33 @@ function TypographyText({
   typographyProfile?: TypographyProfileId;
 }) {
   const placement = getTypographyPlacement(role, value, space, typographyProfile);
+  const textRef = useRef<SVGTextElement>(null);
+  useLayoutEffect(() => {
+    const node = textRef.current;
+    if (!node) return;
+    const fit = () => {
+      node.removeAttribute("textLength");
+      const naturalWidth = node.getComputedTextLength();
+      if (naturalWidth > 0) node.setAttribute("textLength", String(Math.min(naturalWidth, placement.bounds.width - 10)));
+    };
+    fit();
+    let active = true;
+    void document.fonts.ready.then(() => { if (active) fit(); });
+    return () => { active = false; };
+  }, [placement.text, placement.fontSize, placement.bounds.width, fontFamily]);
   if (!placement.text) return null;
 
   const isNumber = role === "number";
   return (
     <text
+      ref={textRef}
       x={placement.x}
       y={placement.y}
       textAnchor="middle"
       dominantBaseline="central"
       fontFamily={fontFamily}
       fontSize={placement.fontSize}
+      lengthAdjust="spacingAndGlyphs"
       fontWeight={isNumber ? 900 : 800}
       letterSpacing={isNumber ? "0" : "0.02em"}
       fill={colors.accent}

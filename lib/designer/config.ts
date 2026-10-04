@@ -19,6 +19,9 @@ export function getOpenAiConfig() {
 
 export function assertOpenAiConfigured() {
   const { apiKey, mockAi } = getOpenAiConfig();
+  if (mockAi && process.env.VERCEL_ENV === "production") {
+    throw Object.assign(new Error("Preview generation cannot run in production."), { code: "mock_not_allowed", status: 503 });
+  }
   if (mockAi) return { mockAi: true as const, apiKey: "" };
   if (!apiKey) {
     const error = Object.assign(

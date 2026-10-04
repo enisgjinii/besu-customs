@@ -7,9 +7,8 @@ export interface ConfirmationResult {
   error?: string;
 }
 
-// Sends a styled order-received email to the customer after a successful
-// Shopify checkout handoff. SMTP may not be configured; in that case the
-// endpoint simulates success so the checkout flow is never blocked.
+// Legacy client adapter retained for compatibility. The endpoint now requires
+// server authorization and is no longer called from the storefront cart flow.
 export async function sendOrderConfirmation(
   state: DesignerState,
 ): Promise<ConfirmationResult> {

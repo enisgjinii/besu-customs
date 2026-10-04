@@ -28,7 +28,7 @@ const FRESH_REQUEST =
 
 const TEAM_PATTERNS = [
   /(?:change|update|set|rename)(?: the)? team(?: name)?(?: to|:)\s+["']?([A-Za-z0-9][A-Za-z0-9 &.'-]{0,58})/i,
-  /team called\s+["']?([A-Za-z0-9][A-Za-z0-9 &.'-]{0,58})/i,
+  /team called\s+(?:the\s+)?["']?([A-Za-z0-9][A-Za-z0-9 &.'-]{0,58})/i,
   /team name[:\s]+["']?([A-Za-z0-9][A-Za-z0-9 &.'-]{0,58})/i,
   /\bfor the\s+([A-Z][A-Za-z0-9&.'-]{1,28})\b/,
   /\bteam\s+["']([A-Za-z0-9][A-Za-z0-9 &.'-]{0,58})["']/,
@@ -40,6 +40,7 @@ const VISUAL_EDIT_TAIL =
 function cleanTeamName(value: string | undefined) {
   return value
     ?.replace(VISUAL_EDIT_TAIL, "")
+    .replace(/\s+with\s+(?:space|a |an |the |colors?|theme|black|white|red|blue|green|orange|purple|gold)\b.*$/i, "")
     .replace(/[.,!?:;]+$/, "")
     .replace(/[\u0000-\u001F\u007F]/g, "")
     .trim()

@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ColorControl } from "./color-control";
-import { useDesignerGeneration } from "@/hooks/use-designer-generation";
+import { cancelDesignerGeneration, useDesignerGeneration } from "@/hooks/use-designer-generation";
 import { isGenerationInFlight, CONCEPT_COUNT_OPTIONS } from "@/lib/designer/generation-client";
 import { useDesignerStore } from "@/lib/designer/store";
 import type { DesignStyle } from "@/lib/designer/types";
@@ -46,7 +46,7 @@ export function PromptPanel() {
 
   return (
     <section className="flex w-full min-w-0 flex-col gap-3">
-      {mockMode ? <p className="m-0 text-[10px] font-medium text-muted">Preview mode</p> : null}
+      {mockMode ? <p className="m-0 text-[10px] font-medium text-muted">Test preview — sample artwork, not live AI</p> : null}
 
       <TextField fullWidth name="team" value={s.teamName} onChange={(value) => s.patch({ teamName: value.slice(0, 60) })}>
         <Label>Team</Label>
@@ -184,6 +184,7 @@ export function PromptPanel() {
         ) : null}
       </AnimatePresence>
 
+      {busy ? <Button variant="ghost" onPress={cancelDesignerGeneration}>Stop generating</Button> : null}
       {error ? <p role="alert" className="m-0 text-[11px] font-medium text-danger">{error}</p> : null}
 
       <div className="flex flex-col gap-1.5">
@@ -236,8 +237,8 @@ export function PromptPanel() {
               {isPending
                 ? stage || "Generating…"
                 : s.conceptCount === 1
-                  ? "Generate with GPT Image 2"
-                  : `Generate ${s.conceptCount} with GPT Image 2`}
+                  ? "Generate design"
+                  : `Generate ${s.conceptCount} designs`}
             </span>
           </>
         )}

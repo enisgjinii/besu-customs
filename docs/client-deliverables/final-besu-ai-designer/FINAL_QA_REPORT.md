@@ -1,3 +1,5 @@
+> Historical verification from the earlier delivery. Current repository readiness and verification boundaries are recorded in [PRODUCTION_READINESS_2026-10-03.md](PRODUCTION_READINESS_2026-10-03.md). Older live-AI timings/screenshots and the accompanying PDF are historical evidence, not a live test of the current changes.
+
 # BESU Customs AI Uniform Designer — Final QA Report
 
 | | |

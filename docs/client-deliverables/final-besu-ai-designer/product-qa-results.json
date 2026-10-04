@@ -1,0 +1,66 @@
+{
+  "mock": true,
+  "results": [
+    {
+      "product": "basketball-uniform",
+      "productId": "basketball-uniform",
+      "concept": "single-design",
+      "artwork": "http://localhost:3200/api/designer/mock?primary=%230D0D0D&secondary=%23FF6600&accent=%23FFFFFF&view=front&seed=1i8f9ie&variant=0&rev=e7c3858c&product=basketball-uniform",
+      "team": "LOS ANGELES ELITE BASKETBALL",
+      "box": {
+        "width": 369.9999694824219,
+        "x": 199.00001525878906
+      },
+      "overflow": false,
+      "passed": true
+    },
+    {
+      "product": "volleyball-jersey-long",
+      "productId": "volleyball-jersey-long",
+      "concept": "single-design",
+      "artwork": "http://localhost:3200/api/designer/mock?primary=%230D0D0D&secondary=%23FF6600&accent=%23FFFFFF&view=front&seed=1i8f9ie&variant=0&rev=a304f9f6&product=volleyball-jersey-long",
+      "team": "LOS ANGELES ELITE BASKETBALL",
+      "box": {
+        "width": 390,
+        "x": 189.00001525878906
+      },
+      "overflow": false,
+      "passed": true
+    },
+    {
+      "product": "soccer-jersey",
+      "productId": "soccer-jersey",
+      "concept": "single-design",
+      "artwork": "http://localhost:3200/api/designer/mock?primary=%230D0D0D&secondary=%23FF6600&accent=%23FFFFFF&view=front&seed=1i8f9ie&variant=0&rev=84f61295&product=soccer-jersey",
+      "team": "LOS ANGELES ELITE BASKETBALL",
+      "box": {
+        "width": 390,
+        "x": 189.00001525878906
+      },
+      "overflow": false,
+      "passed": true
+    },
+    {
+      "product": "track-crop",
+      "productId": "track-crop",
+      "concept": "single-design",
+      "artwork": "http://localhost:3200/api/designer/mock?primary=%230D0D0D&secondary=%23FF6600&accent=%23FFFFFF&view=front&seed=1i8f9ie&variant=0&rev=e2bca179&product=track-crop",
+      "team": "LOS ANGELES ELITE BASKETBALL",
+      "box": {
+        "width": 349.9999694824219,
+        "x": 209
+      },
+      "overflow": false,
+      "passed": true
+    },
+    {
+      "product": "team-backpack",
+      "productId": "team-backpack",
+      "concept": "single-design",
+      "artwork": "http://localhost:3200/api/designer/mock?primary=%230D0D0D&secondary=%23FF6600&accent=%23FFFFFF&view=front&seed=1i8f9ie&variant=0&rev=508aa8c6&product=team-backpack",
+      "box": null,
+      "overflow": false,
+      "passed": true
+    }
+  ]
+}

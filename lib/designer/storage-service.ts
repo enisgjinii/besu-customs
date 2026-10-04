@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { createClient } from "@supabase/supabase-js";
 
 const pngSignature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 
@@ -85,9 +86,39 @@ export function isLocalDesignerAssetUrl(value: string, origin: string) {
   }
 }
 
+export function durableStorageConfig() {
+  const url = process.env.DESIGNER_STORAGE_URL?.trim();
+  const key = process.env.DESIGNER_STORAGE_SERVICE_KEY?.trim();
+  const bucket = process.env.DESIGNER_STORAGE_BUCKET?.trim() || "designer-artwork";
+  if (!url || !key) return null;
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.pathname !== "/") {
+    throw new DesignerStorageError("Artwork storage URL must be an HTTPS origin.", "storage_not_configured");
+  }
+  if (!/^[a-z0-9_-]+$/i.test(bucket)) throw new DesignerStorageError("Invalid artwork bucket.", "storage_not_configured");
+  return { url: parsed.origin, key, bucket };
+}
+
+export function assertArtworkStorageConfigured() {
+  if (isServerlessRuntime() && !durableStorageConfig()) {
+    throw new DesignerStorageError("Durable artwork storage must be configured before generating customer designs.", "storage_not_configured");
+  }
+}
+
+export function isDurableDesignerAssetUrl(value: string) {
+  const config = durableStorageConfig();
+  if (!config) return false;
+  try {
+    const asset = new URL(value);
+    return asset.origin === config.url && !asset.search && !asset.hash &&
+      new RegExp(`^/storage/v1/object/public/${config.bucket}/generated/\\d{4}-\\d{2}-\\d{2}/[a-zA-Z0-9_-]+\\.png$`).test(asset.pathname);
+  } catch { return false; }
+}
+
 /** URLs the generate route may use for refinement / recolour edits. */
 export function isAllowedDesignerAssetUrl(value: string, origin?: string) {
   if (isInlineDesignerAssetUrl(value)) return true;
+  if (isDurableDesignerAssetUrl(value)) return true;
   return Boolean(origin && isLocalDesignerAssetUrl(value, origin));
 }
 
@@ -118,6 +149,20 @@ export async function storeGeneratedAsset(
 
   const { day, relative } = storagePathFor(id);
   const normalizedPath = relative.replaceAll("\\", "/");
+
+  const config = durableStorageConfig();
+  if (config) {
+    const client = createClient(config.url, config.key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(30_000) }) },
+    });
+    const { error } = await client.storage.from(config.bucket).upload(normalizedPath, bytes, {
+      contentType: "image/png", upsert: false, cacheControl: "31536000",
+    });
+    if (error) throw new DesignerStorageError("Could not save artwork. Please try again.", "storage_error");
+    return { url: client.storage.from(config.bucket).getPublicUrl(normalizedPath).data.publicUrl, path: normalizedPath, bucket: config.bucket };
+  }
+  if (process.env.NODE_ENV === "production") assertArtworkStorageConfigured();
 
   // Serverless disks are per-instance and ephemeral — inline PNGs keep renders visible in the browser.
   if (isServerlessRuntime()) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { z } from "zod";
 import { persist } from "zustand/middleware";
 import { getDesignerProduct } from "./products";
 import type {
@@ -59,6 +60,59 @@ const initial = createInitialState();
 
 function stripInlineAssetUrl(url: string | undefined) {
   return url?.startsWith("data:") ? undefined : url;
+}
+
+const colorsSchema = z.object({ primary: z.string().regex(/^#[a-f0-9]{6}$/i), secondary: z.string().regex(/^#[a-f0-9]{6}$/i), accent: z.string().regex(/^#[a-f0-9]{6}$/i) });
+const safeUrl = z.string().url().refine((value) => /^https?:/.test(value));
+const conceptSchema = z.object({
+  id: z.string(), label: z.string(), direction: z.string(), prompt: z.string(),
+  assetUrl: safeUrl, colors: colorsSchema, colorsEnabled: z.boolean(), createdAt: z.string(), designId: z.string(),
+});
+const rosterSchema = z.object({
+  id: z.string(), name: z.string().max(60), number: z.string().max(3),
+  topSize: z.string(), shortsSize: z.string(), quantity: z.number().int().min(1).max(999),
+});
+
+/** Validate persisted state even when its schema version matches the current version. */
+export function sanitizePersistedDesignerState(value: unknown): DesignerState {
+  const fresh = createInitialState();
+  if (!value || typeof value !== "object") return fresh;
+  const source = value as Record<string, unknown>;
+  const product = typeof source.productId === "string" ? getDesignerProduct(source.productId) : undefined;
+  const result = { ...fresh };
+  for (const field of ["teamName", "prompt", "inspiration", "correction"] as const) {
+    if (typeof source[field] === "string") result[field] = source[field].slice(0, field === "teamName" ? 60 : 800);
+  }
+  const colors = colorsSchema.safeParse(source.colors);
+  if (colors.success) result.colors = colors.data;
+  result.colorsEnabled = source.colorsEnabled === true;
+  if (["modern", "minimal", "geometric", "retro", "aggressive"].includes(String(source.style))) result.style = source.style as DesignerState["style"];
+  if ([1, 2, 3, 4].includes(Number(source.conceptCount))) result.conceptCount = Number(source.conceptCount) as DesignerState["conceptCount"];
+  if (source.view === "back") result.view = "back";
+  if (Array.isArray(source.roster)) result.roster = source.roster.flatMap((row) => { const parsed = rosterSchema.safeParse(row); return parsed.success ? [parsed.data] : []; }).slice(0, 200);
+  if (source.customer && typeof source.customer === "object") {
+    const customer = source.customer as Record<string, unknown>;
+    for (const field of ["name", "email", "phone", "notes"] as const) if (typeof customer[field] === "string") result.customer[field] = customer[field].slice(0, field === "notes" ? 4000 : 200);
+  }
+  const logo = safeUrl.safeParse(source.logoUrl);
+  if (logo.success) result.logoUrl = logo.data;
+  if (!product) return result;
+  result.productId = product.id; result.sport = product.sport; result.garmentType = product.garmentType;
+  result.activePiece = product.garmentType === "shorts" ? "shorts" : "jersey";
+  if (Array.isArray(source.concepts)) result.concepts = source.concepts.flatMap((item) => { const parsed = conceptSchema.safeParse(item); return parsed.success ? [parsed.data] : []; }).slice(0, 4);
+  const selected = result.concepts.find((item) => item.id === source.selectedConceptId);
+  if (selected && source.artwork && typeof source.artwork === "object") {
+    const artwork = source.artwork as Record<string, unknown>;
+    const front = safeUrl.safeParse(artwork.front);
+    const back = safeUrl.safeParse(artwork.back);
+    if (front.success && back.success && front.data === back.data) {
+      result.selectedConceptId = selected.id;
+      result.artwork = { front: front.data, back: back.data };
+      result.designId = typeof source.designId === "string" ? source.designId : selected.designId;
+    }
+  }
+  result.activeStep = Math.max(0, Math.min(result.selectedConceptId ? 4 : result.concepts.length ? 2 : 1, Number(source.activeStep) || 0)) as DesignerStep;
+  return result;
 }
 
 type Actions = {
@@ -186,14 +240,15 @@ export const useDesignerStore = create<DesignerState & Actions>()(
       // v6 introduces the canonical 30+ product catalog: productIds are
       // validated against it and stale generated assets from unmapped products
       // are discarded so old localStorage can never crash the designer.
-      version: 6,
+      version: 7,
+      merge: (persisted, current) => ({ ...current, ...sanitizePersistedDesignerState(persisted) }),
       migrate: (persisted, persistedVersion) => {
         const source = (persisted || {}) as Partial<DesignerState>;
         const fresh = createInitialState();
         const catalogProduct = typeof source.productId === "string"
           ? getDesignerProduct(source.productId)
           : undefined;
-        const legacyBoard = (source.concepts || []).some((concept) => concept?.id === "studio-board");
+        const legacyBoard = (Array.isArray(source.concepts) ? source.concepts : []).some((concept) => concept?.id === "studio-board");
 
         // Old generated boards can contain an AI-rendered team wordmark. Clear only generated assets
         // during the v5 migration so the next render uses the no-text artwork contract without

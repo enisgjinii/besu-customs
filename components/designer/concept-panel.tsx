@@ -1,5 +1,6 @@
 "use client";
 
+import { cancelDesignerGeneration } from "@/hooks/use-designer-generation";
 import { motion, useReducedMotion } from "framer-motion";
 import { Button } from "@heroui/react";
 import { Check, Layers3 } from "lucide-react";
@@ -8,12 +9,14 @@ import { AI_MASTER_BOARD } from "@/lib/designer/typography";
 import { getDesignerProduct } from "@/lib/designer/products";
 import { ApprovedLogoOverlay } from "./approved-logo-overlay";
 import { UniformTypographyOverlay } from "./uniform-typography-overlay";
+import { useGenerationSession } from "@/lib/designer/generation-session";
 import { cn } from "@/lib/utils";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
 export function ConceptPanel() {
   const s = useDesignerStore();
+  const session = useGenerationSession();
   const player = getPreviewPlayer(s);
   const reduceMotion = useReducedMotion();
   const product = getDesignerProduct(s.productId);
@@ -31,6 +34,10 @@ export function ConceptPanel() {
 
   return (
     <section className="flex flex-col gap-3">
+      {session.mockMode || s.concepts.some((concept) => concept.assetUrl.includes("/api/designer/mock")) ? <p role="status" className="text-xs font-semibold text-amber-700">Test preview — sample artwork, not live AI.</p> : null}
+      {session.busy ? <Button size="sm" variant="ghost" onPress={cancelDesignerGeneration}>Stop generating</Button> : null}
+      {session.busy ? <p role="status" className="text-xs text-muted">{session.stage} Completed options appear below.</p> : null}
+      {session.error ? <p role="alert" className="text-xs text-danger">{session.error}</p> : null}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="m-0 text-[11px] font-semibold">
@@ -53,6 +60,7 @@ export function ConceptPanel() {
             <motion.button
               key={concept.id}
               type="button"
+              disabled={session.busy}
               aria-pressed={active}
               title={concept.direction}
               onClick={() => s.selectConcept(concept.id)}

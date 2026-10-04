@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import nodemailer from "nodemailer";
 
 export const dynamic = "force-dynamic";
@@ -203,8 +204,24 @@ function buildEmailHtml(body: OrderConfirmationBody): string {
 }
 
 export async function POST(req: NextRequest) {
+  // Email must follow a verified order webhook, never an anonymous cart handoff.
+  const token = process.env.DESIGNER_ORDER_CONFIRMATION_TOKEN;
+  if (!token || req.headers.get("authorization") !== `Bearer ${token}`) {
+    return NextResponse.json({ error: "Verified order authorization is required." }, { status: 403 });
+  }
   try {
-    const body = (await req.json()) as OrderConfirmationBody;
+    const parsed = z.object({
+      customerName: z.string().trim().min(1).max(200), customerEmail: z.string().email().max(200),
+      customerPhone: z.string().max(24).optional(), customerNotes: z.string().max(4000).optional(),
+      teamName: z.string().max(60).optional(), sport: z.string().max(40).optional(),
+      garmentType: z.string().max(30).optional(), designId: z.string().max(100).optional(),
+      colors: z.record(z.string().regex(/^#[a-f0-9]{6}$/i)).optional(),
+      roster: z.array(z.object({ name: z.string().max(60), number: z.string().max(3), topSize: z.string().max(30), shortsSize: z.string().max(30), quantity: z.number().int().min(1).max(99) })).max(200).optional(),
+      totalPieces: z.number().int().nonnegative().optional(), grandTotal: z.number().nonnegative().finite().optional(),
+      currency: z.string().max(10).optional(), method: z.string().max(30).optional(),
+    }).safeParse(await req.json());
+    if (!parsed.success) return NextResponse.json({ error: "Invalid order notification details." }, { status: 400 });
+    const body = parsed.data;
 
     if (!body.customerEmail) {
       return NextResponse.json({ error: "Customer email is required" }, { status: 400 });
@@ -215,12 +232,11 @@ export async function POST(req: NextRequest) {
       !process.env.SMTP_USER ||
       !process.env.SMTP_PASS
     ) {
-      // No SMTP configured: simulate success so the checkout flow is not blocked.
-      console.log("[order-confirmation] SMTP not configured, email skipped.");
-      return NextResponse.json({ success: true, simulated: true });
+      return NextResponse.json({ error: "Order email delivery is not configured." }, { status: 503 });
     }
 
     const transporter = nodemailer.createTransport({
+      connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000,
       host: process.env.SMTP_HOST,
       port: Number(process.env.SMTP_PORT) || 587,
       secure: Number(process.env.SMTP_PORT) === 465,
@@ -231,12 +247,12 @@ export async function POST(req: NextRequest) {
     });
 
     const orderId = body.designId || `BC-${Date.now().toString(36).toUpperCase()}`;
-    const fixedCCs = ["besucustoms@gmail.com", "egjini17@gmail.com"];
+    const notificationCCs = (process.env.DESIGNER_ORDER_CC || "").split(",").map((email) => email.trim()).filter(Boolean);
 
     const info = await transporter.sendMail({
       from: `"Besu Customs" <${process.env.SMTP_USER}>`,
       to: body.customerEmail,
-      cc: fixedCCs,
+      cc: notificationCCs,
       bcc: process.env.SMTP_USER,
       subject: `Order Received: ${body.teamName || "Custom Design"} - ${orderId}`,
       text:
@@ -247,9 +263,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, messageId: info.messageId });
   } catch (error) {
-    console.error("[order-confirmation] Error:", error);
+    console.error("Designer order email failed", { code: (error as { code?: string }).code || "email_failed" });
     return NextResponse.json(
-      { error: `Failed to send confirmation: ${error instanceof Error ? error.message : "Unknown error"}` },
+      { error: "Could not deliver the order notification. Please retry from the order service." },
       { status: 500 },
     );
   }

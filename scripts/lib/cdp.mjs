@@ -17,6 +17,9 @@ const CHROMIUM_CANDIDATES = [
       `Library/Caches/ms-playwright/chromium-${build}/chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium`,
     ),
   ),
+  ...["1243", "1234", "1228", "1223"].map((build) =>
+    path.join(os.homedir(), `Library/Caches/ms-playwright/chromium_headless_shell-${build}/chrome-headless-shell-mac-arm64/chrome-headless-shell`),
+  ),
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
   "/Applications/Chromium.app/Contents/MacOS/Chromium",

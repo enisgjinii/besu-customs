@@ -81,9 +81,17 @@ NEXT_PUBLIC_SHOPIFY_PARENT_ORIGIN=
 
 `OPENAI_API_KEY` remains server-only. The image model is deliberately hard-pinned in server code to `gpt-image-2`; there is no environment override or fallback model.
 
-`OPENAI_API_KEY` remains server-only. The image model is deliberately hard-pinned in server code to `gpt-image-2`; there is no environment override or fallback model.
+Local development saves PNGs under `.designer-assets/`. Production on Vercel requires durable Supabase Storage, using the existing SDK:
 
-Generated PNGs are saved locally (`.designer-assets/`) or returned inline on serverless — no Supabase/Blob storage is required for the designer flow. The Supabase keys in `.env.example` belong to legacy admin/3D routes only.
+```text
+DESIGNER_STORAGE_URL=https://<project>.supabase.co
+DESIGNER_STORAGE_SERVICE_KEY=<server-only service key>
+DESIGNER_STORAGE_BUCKET=designer-artwork
+```
+
+Create a public bucket dedicated to typography-free garment artwork and approved logos. Limit it to PNG and 20 MB. Do not grant anonymous write/delete policies. UUID object names provide unguessable URLs; public reads are intentional so artwork remains available to Shopify and production staff without expiring signed links. Do not place customer contact or roster data in this bucket. Configure retention and backups to match order fulfilment requirements. Generate/edit responses contain durable URLs; edits accept only the configured bucket's generated PNG path. Missing storage blocks serverless generation **before** calling OpenAI. Upload failure never silently falls back to ephemeral artwork.
+
+The development inline fallback is not a production order store. Browser persistence strips inline assets; stale selections without usable artwork are cleared during hydration. No storage credentials are exposed to clients. Dedicated designer settings intentionally do not reuse legacy admin credentials.
 
 ## Verification
 
@@ -111,3 +119,19 @@ The repository also keeps `scripts/qa-designer-flow.mjs` for browser-level deskt
 9. Apply a targeted visual refinement and confirm front/back remain one synchronized design system.
 10. Export front/back and confirm the exact team name renders on the FRONT via the app overlay with no floating text plate, and the compact PDF contains the full production/order summary.
 11. Confirm Shopify retains the selected design ID, master artwork URL, team name, player name and player number as separate structured data.
+
+## Recovery and verification boundaries
+
+Concepts execute serially to avoid the previously observed upstream contention. Completed options appear progressively, and individual failures retain successful siblings. Selection unlocks after the batch finishes. Stop generating cancels the client request and preserves completed options. Each request has a 270-second client deadline; the upstream 240-second deadline covers response-body reading. Only explicit transient rate-limit/service failures receive two bounded retries with the same request ID; billing, authentication, validation and timeout errors are not automatically retried.
+
+Run `node scripts/qa-designer-products.mjs http://localhost:3200` for narrow-mobile basketball, volleyball, soccer, track crop and accessory journeys plus short, long and 60-character wide-glyph typography. Run the browser suites sequentially because they share the server IP generation budget.
+
+Run `node scripts/verify-designer-reliability.mjs` for partial failures, retries, corrupt persistence, product rejection, ACK spoofing/timeout and mocked storage upload. Run `node scripts/qa-server.mjs start 3200`, then `node scripts/qa-designer-flow.mjs http://localhost:3200` for **mock** browser QA. The inert `/designer-checkout-harness.html` page is solely a local receiver harness and does not access Shopify. Mock browser results do not certify live AI quality or the production theme.
+
+SVG files contain raster AI imagery with SVG typography/logo overlays; they are not editable garment vectors. Production ZIP metadata includes the canonical product, selected concept, artwork, palette, pricing, roster and contact fields.
+
+The cart ACK confirms a cart operation, not a paid order. The application no longer sends an “order received” email from a cart ACK. Use Shopify's order notifications or a verified server-side order webhook. The retained order-confirmation endpoint requires `Authorization: Bearer <DESIGNER_ORDER_CONFIRMATION_TOKEN>`; this token must never be sent to the browser. Missing SMTP returns a failure; optional `DESIGNER_ORDER_CC` configures server-side notification recipients instead of hardcoded personal addresses.
+
+Production dependencies: configured OpenAI key/billing and empirical four-concept quality acceptance; durable artwork bucket/credentials and a live retrieval check; deployed Shopify receiver with verified variants/prices and the correct HTTPS parent origin. The local mapping tests certify repository consistency, not current store inventory or price. Historical Google OAuth exposure still requires credential rotation outside this repository.
+
+See [Shopify receiver implementation](BESU_SHOPIFY_RECEIVER.md).

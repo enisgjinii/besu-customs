@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Button, Input, Label, Modal, Spinner, TextField } from "@heroui/react";
 import { Bookmark, Link2, Trash2, Check } from "lucide-react";
 import { toast } from "sonner";
-import { useDesignerStore } from "@/lib/designer/store";
+import { sanitizePersistedDesignerState, useDesignerStore } from "@/lib/designer/store";
 import { copyShareLink, toSharePayload } from "@/lib/designer/share";
 import {
   listSavedDesigns,
@@ -50,31 +50,16 @@ export function DesignActions() {
       refreshSavedList();
       setSaveOpen(false);
       toast.success("Design saved.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save the design.");
     } finally {
       setSaving(false);
     }
   }
 
   function restore(design: SavedDesign) {
-    const snapshot = design.snapshot;
-    s.patch({
-      productId: snapshot.productId,
-      sport: snapshot.sport,
-      garmentType: snapshot.garmentType,
-      activePiece: snapshot.activePiece,
-      prompt: snapshot.prompt,
-      teamName: snapshot.teamName,
-      colors: snapshot.colors,
-      colorsEnabled: snapshot.colorsEnabled,
-      artwork: { front: snapshot.artwork.front, back: snapshot.artwork.back },
-      history: Array.isArray(snapshot.history) ? snapshot.history : [],
-      roster: Array.isArray(snapshot.roster) ? snapshot.roster : [],
-      customer: snapshot.customer,
-      designId: snapshot.designId,
-      selectedConceptId: snapshot.selectedConceptId,
-      concepts: Array.isArray(snapshot.concepts) ? snapshot.concepts : [],
-      activeStep: 4,
-    });
+    const snapshot = sanitizePersistedDesignerState(design.snapshot);
+    s.patch(snapshot);
     setSavedOpen(false);
     toast.success("Design loaded.");
   }

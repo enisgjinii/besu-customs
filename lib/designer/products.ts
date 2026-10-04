@@ -1,3 +1,4 @@
+import { SHOPIFY_VARIANTS_BY_PRODUCT } from "@/lib/shopify-variants";
 import { PRICING_RULES } from "@/lib/pricing";
 import type { GarmentType } from "./types";
 import type { TypographyProfileId } from "./typography";
@@ -686,6 +687,24 @@ export const DESIGNER_PRODUCTS: DesignerProduct[] = [
     aiGarmentDescription: "team duffle bag with side panel branding area, clean product presentation",
   }),
 ];
+
+/** Fail fast on invalid canonical commerce configuration. */
+export function validateDesignerCatalog(products: readonly DesignerProduct[] = DESIGNER_PRODUCTS) {
+  const ids = new Set<string>();
+  for (const product of products) {
+    if (ids.has(product.id) || !product.id || !product.name || !product.sport || !product.aiGarmentDescription || !product.previewFamily) {
+      throw new Error(`Invalid designer product: ${product.id}`);
+    }
+    ids.add(product.id);
+    if (!product.components.length || (product.kind === "kit" && product.components.length < 2)) throw new Error(`Missing components: ${product.id}`);
+    if (product.price === null || !Number.isFinite(product.price) || product.price <= 0) throw new Error(`Invalid price: ${product.id}`);
+    for (const component of product.components) {
+      const variants = SHOPIFY_VARIANTS_BY_PRODUCT[component.handle];
+      if (!variants || !Object.values(variants).every((id) => Number.isSafeInteger(id) && id > 0)) throw new Error(`Invalid variants: ${component.handle}`);
+    }
+  }
+}
+validateDesignerCatalog();
 
 export function getDesignerProduct(id: string): DesignerProduct | undefined {
   return DESIGNER_PRODUCTS.find((product) => product.id === id);

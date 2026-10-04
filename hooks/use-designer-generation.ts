@@ -24,19 +24,34 @@ import type { DesignerColors, DesignerStep } from "@/lib/designer/types";
 const LOGO_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 let abortController: AbortController | null = null;
 
+export function cancelDesignerGeneration() {
+  abortController?.abort();
+  useGenerationSession.getState().reset();
+  useGenerationSession.setState({ status: "cancelled" });
+}
+
 function nextAbort() {
   abortController?.abort();
   abortController = new AbortController();
   return abortController;
 }
 
-async function readLogoLocally(file: File) {
-  const reader = new FileReader();
-  return new Promise<string>((resolve, reject) => {
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Could not read logo file."));
-    reader.readAsDataURL(file);
-  });
+async function normalizeLogo(file: File): Promise<File> {
+  if (file.size > 5 * 1024 * 1024) throw new Error("Logo must be under 5 MB.");
+  const bitmap = await createImageBitmap(file);
+  try {
+    if (bitmap.width * bitmap.height > 40_000_000) throw new Error("Logo dimensions are too large.");
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Could not prepare the logo.");
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) throw new Error("Could not prepare the logo.");
+    return new File([blob], "approved-logo.png", { type: "image/png" });
+  } finally { bitmap.close(); }
 }
 
 export async function uploadDesignerLogo(file: File) {
@@ -50,26 +65,14 @@ export async function uploadDesignerLogo(file: File) {
 
   try {
     const form = new FormData();
-    form.append("file", file);
+    form.append("file", await normalizeLogo(file));
     const response = await fetch("/api/designer/logo", { method: "POST", body: form });
     const data = (await response.json().catch(() => ({}))) as { assetUrl?: string; error?: string };
     if (!response.ok || !data.assetUrl) throw new Error(data.error || "Logo upload failed.");
     useDesignerStore.getState().setLogo(data.assetUrl);
   } catch (uploadError) {
-    if (file.size <= 2 * 1024 * 1024) {
-      try {
-        useDesignerStore.getState().setLogo(await readLogoLocally(file));
-        toast.message("Logo saved.");
-      } catch (readError) {
-        const message = readError instanceof Error ? readError.message : "Logo upload failed.";
-        session.fail(message);
-        toast.error(message);
-      }
-    } else {
-      const message = uploadError instanceof Error ? uploadError.message : "Logo upload failed.";
-      session.fail(message);
-      toast.error(message);
-    }
+    const message = uploadError instanceof Error ? uploadError.message : "Logo upload failed.";
+    toast.error(message);
   }
 }
 
@@ -88,7 +91,7 @@ export async function generateConcepts(prompt: string, countOverride?: ConceptCo
     return;
   }
 
-  const parsedTeam = extractTeamName(trimmed, useDesignerStore.getState().teamName);
+  const parsedTeam = useDesignerStore.getState().teamName.trim() || extractTeamName(trimmed);
   const parsedColors = extractColors(trimmed);
   const count = clampConceptCount(
     countOverride ?? useDesignerStore.getState().conceptCount ?? CONCEPT_COUNT,
@@ -108,12 +111,19 @@ export async function generateConcepts(prompt: string, countOverride?: ConceptCo
     count === 1 ? "Rendering design…" : `Rendering concept 1/${count}…`,
   );
   const signal = nextAbort().signal;
+  const productId = useDesignerStore.getState().productId;
 
   try {
     const result = await generateConceptSet({
       state: useDesignerStore.getState(),
       count,
       signal,
+      onConcept: (concepts, mock) => {
+        if (signal.aborted || useDesignerStore.getState().productId !== productId) return;
+        useDesignerStore.getState().setConcepts(concepts);
+        useDesignerStore.getState().setStep(STEP_INDEX.concepts as DesignerStep);
+        useGenerationSession.setState({ mockMode: mock });
+      },
       onProgress: ({ stage, conceptIndex, conceptCount }) => {
         if (conceptIndex && conceptCount) {
           session.setStage(
@@ -126,6 +136,7 @@ export async function generateConcepts(prompt: string, countOverride?: ConceptCo
     });
 
     const store = useDesignerStore.getState();
+    if (signal.aborted || store.productId !== productId) { session.reset(); return; }
     store.setConcepts(result.concepts);
     if (result.concepts.length === 1) {
       store.selectConcept(result.concepts[0].id);
@@ -134,8 +145,9 @@ export async function generateConcepts(prompt: string, countOverride?: ConceptCo
       store.setStep(STEP_INDEX.concepts as DesignerStep);
     }
     session.succeed(result.mock);
+    if (result.failures.length) session.fail(`Some designs could not finish. Your completed options are ready. ${result.failures.join(" ")}`);
   } catch (generationError) {
-    if (generationError instanceof Error && generationError.name === "AbortError") return;
+    if (generationError instanceof Error && generationError.name === "AbortError") { session.reset(); return; }
     const message = generationError instanceof Error ? generationError.message : "Generation failed.";
     session.fail(message);
     toast.error(message);
@@ -154,6 +166,8 @@ export async function refineCurrent(correction: string, colors?: DesignerColors)
 
   session.start(colors ? "color_variation" : "refine", "Updating uniform…");
   const signal = nextAbort().signal;
+  const startingProductId = store.productId;
+  const startingConceptId = store.selectedConceptId;
   const previousArtwork = { ...store.artwork };
   const previousColors = { ...store.colors };
   const nextColors = colors || store.colors;
@@ -172,13 +186,23 @@ export async function refineCurrent(correction: string, colors?: DesignerColors)
       onProgress: ({ stage }) => session.setStage(stage),
     });
     const latest = useDesignerStore.getState();
+    if (signal.aborted || latest.productId !== startingProductId || latest.selectedConceptId !== startingConceptId) {
+      session.reset(); return false;
+    }
     for (const version of result.versions) latest.addVersion(version);
     latest.patch({ colors: result.colors, colorsEnabled: true, layout: store.layout });
     session.succeed(result.mock);
     return true;
   } catch (generationError) {
-    if (generationError instanceof Error && generationError.name === "AbortError") return false;
-    useDesignerStore.getState().patch({ artwork: previousArtwork, colors: previousColors });
+    if (generationError instanceof Error && generationError.name === "AbortError") {
+      const latest = useDesignerStore.getState();
+      if (latest.productId === startingProductId && latest.selectedConceptId === startingConceptId) latest.patch({ artwork: previousArtwork, colors: previousColors });
+      session.reset(); return false;
+    }
+    const latest = useDesignerStore.getState();
+    if (latest.productId === startingProductId && latest.selectedConceptId === startingConceptId) {
+      latest.patch({ artwork: previousArtwork, colors: previousColors });
+    }
     const message = generationError instanceof Error ? generationError.message : "Update failed.";
     session.fail(message);
     toast.error(message);

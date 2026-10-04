@@ -23,7 +23,6 @@ import {
   type ProductionCaptures,
 } from "@/lib/designer/export-service";
 import { DESIGNER_SIZES, awaitCheckoutAck, requiredSizeFields, resolveCommerce, sendDesignerCheckout, validateCheckout, validateRoster } from "@/lib/designer/shopify-service";
-import { sendOrderConfirmation } from "@/lib/designer/order-confirmation-service";
 import { PriceEstimator } from "./price-estimator";
 import { DesignActions } from "./design-actions";
 import { cn } from "@/lib/utils";
@@ -87,41 +86,22 @@ export function OrderPanel() {
 
   function checkout() {
     const state = useDesignerStore.getState();
-    const result = sendDesignerCheckout(state);
-    if (!result.ok) {
-      toast.error(result.errors[0] || "Checkout failed.");
-      return;
-    }
+    if (checkoutPending) return;
+    const validation = validateCheckout(state);
+    if (validation.length) { toast.error(validation[0]); return; }
+    const ackPromise = awaitCheckoutAck(8000, () => sendDesignerCheckout(state));
     // Success is only reported after the Shopify receiver acknowledges.
     // Until the ack arrives the order is "sent", not confirmed.
     setCheckoutPending(true);
     toast.message("Sent to Shopify — waiting for store confirmation…");
-    void awaitCheckoutAck().then((ack) => {
+    void ackPromise.then((ack) => {
       setCheckoutPending(false);
       if (!ack.ok) {
         toast.error(ack.error || "Checkout failed.");
         return;
       }
-      toast.success("Shopify confirmed your order.");
-      void sendOrderConfirmation(state).then((res) => {
-        if (!res.ok) toast.error(res.error || "Could not send the confirmation email.");
-      });
+      toast.success("Your design was added to the store cart. Continue to checkout.");
     });
-  }
-
-  function addSamplePlayer() {
-    s.addPlayer();
-    const player = useDesignerStore.getState().roster.at(-1);
-    if (!player) return;
-    s.updatePlayer(player.id, {
-      name: s.teamName.slice(0, 18) || "Sample",
-      number: "1",
-      topSize: "M",
-      shortsSize: "M",
-      quantity: 1,
-    });
-    s.setPreviewPlayer(player.id);
-    s.setView("back");
   }
 
   return (
@@ -164,9 +144,7 @@ export function OrderPanel() {
           <h3 className="m-0 text-[12px] font-semibold">Roster</h3>
           <div className="flex items-center gap-1.5">
             <span className="text-[10px] tabular-nums text-muted">{s.roster.length} players</span>
-            <Button size="sm" variant="ghost" className="min-h-7 rounded-lg px-2 text-[10px]" onPress={addSamplePlayer}>
-              Quick sample
-            </Button>
+
           </div>
         </div>
 

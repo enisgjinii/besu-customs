@@ -14,6 +14,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
+import JSZip from "jszip";
 import { launch, createPage, sleep } from "./lib/cdp.mjs";
 
 const BASE = process.argv[2] || "http://localhost:3200";
@@ -43,6 +45,8 @@ const VIEWPORTS = [
   { id: "tablet-portrait", label: "Tablet portrait", width: 820, height: 1180, mobile: true },
   { id: "tablet-landscape", label: "Tablet landscape", width: 1180, height: 820, mobile: true },
   { id: "mobile", label: "Mobile", width: 390, height: 844, mobile: true },
+  { id: "mobile-large", label: "Mobile 430", width: 430, height: 932, mobile: true },
+  { id: "wide", label: "Wide desktop", width: 1920, height: 1080, mobile: false },
   { id: "mobile-small", label: "Small mobile", width: 360, height: 800, mobile: true },
   { id: "mobile-375", label: "Mobile 375", width: 375, height: 812, mobile: true },
 ];
@@ -502,17 +506,47 @@ await check("PNG export renders the current design at the preview's aspect ratio
   return `${result.width}x${result.height} raster from the current render`;
 });
 
+await check("actual PNG/SVG/PDF/ZIP downloads contain the approved artwork and metadata", async () => {
+  const downloadPath = fs.mkdtempSync(path.join(os.tmpdir(), "besu-exports-"));
+  await session.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath });
+  for (const format of ["PNG", "SVG", "PDF", "ZIP"]) {
+    await page.clickText("aside button", format);
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      await sleep(250);
+      const files = fs.readdirSync(downloadPath);
+      if (files.some((name) => name.toLowerCase().endsWith(`.${format.toLowerCase()}`)) && !files.some((name) => name.endsWith(".crdownload"))) break;
+      if (attempt === 119) throw new Error(`${format} download did not finish`);
+    }
+  }
+  const files = fs.readdirSync(downloadPath);
+  const read = (ext) => fs.readFileSync(path.join(downloadPath, files.find((name) => name.endsWith(ext))));
+  if (!read(".png").subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) throw new Error("invalid PNG");
+  const svg = fs.readFileSync(path.join(downloadPath, files.find((name) => name.endsWith("FRONT.svg"))), "utf8");
+  if (!svg.includes(TEAM) || !svg.includes("data:image")) throw new Error("SVG lost exact text or embedded image");
+  if (!read(".pdf").subarray(0,5).equals(Buffer.from("%PDF-"))) throw new Error("invalid PDF");
+  const zip = await JSZip.loadAsync(read(".zip"));
+  const orderFile = Object.keys(zip.files).find((name) => name.endsWith("ORDER.json"));
+  const order = JSON.parse(await zip.file(orderFile).async("string"));
+  const current = await state();
+  if (order.productId !== current.productId || order.designId !== current.designId || order.teamName !== TEAM || !order.pricing || order.roster.length !== current.roster.length) throw new Error("ZIP metadata differs from approved state");
+  return `${files.length} files decoded successfully; evidence retained at ${downloadPath}`;
+});
+
 // ---------------------------------------------------------------------------
 // Shopify handoff: run the designer inside a same-origin parent frame
 // ---------------------------------------------------------------------------
 await check("Shopify checkout posts a besu:checkout payload carrying the current design", async () => {
   // The designer only posts to a parent frame. Reuse the app's own origin as that parent so
   // window.parent differs from window and the real postMessage path executes.
-  await page.goto(BASE);
+  await session.send("Page.navigate", { url: `${BASE}/designer-checkout-harness.html` });
+  await sleep(800);
   await page.evaluate(`
     window.__besu = [];
     window.addEventListener("message", (event) => {
-      if (event.data && event.data.type === "besu:checkout") window.__besu.push(event.data);
+      if (event.origin === location.origin && event.data && event.data.type === "besu:checkout") {
+        window.__besu.push(event.data);
+        event.source.postMessage({ type: "besu:checkout:ack", ok: true }, event.origin);
+      }
     });
     document.body.replaceChildren();
     document.body.style.margin = "0";

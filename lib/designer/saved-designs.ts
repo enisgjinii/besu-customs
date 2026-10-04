@@ -15,7 +15,7 @@ function readAll(): SavedDesign[] {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter((item) => item && typeof item.id === "string" && typeof item.name === "string" && typeof item.savedAt === "string" && item.snapshot && typeof item.snapshot === "object") : [];
   } catch {
     return [];
   }
@@ -25,7 +25,7 @@ function writeAll(designs: SavedDesign[]) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(designs));
   } catch {
-    // Storage full or unavailable; ignore.
+    throw new Error("Your browser could not save this design. Download the production ZIP to keep a copy.");
   }
 }
 

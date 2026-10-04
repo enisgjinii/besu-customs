@@ -1,3 +1,4 @@
+import { getDesignerProduct } from "@/lib/designer/products";
 import { NextRequest } from "next/server";
 
 /**
@@ -35,7 +36,7 @@ function motif(variant: number, secondary: string, accent: string, clip: string)
     return `${shade}
       <circle cx="300" cy="120" r="86" fill="${secondary}" opacity=".9"/>
       <circle cx="272" cy="100" r="18" fill="${accent}" opacity=".35"/>
-      <circle cx="330" cy="150" r="11" fill="${accent}" opacity=".3"/>
+      <circle cx="384" cy="150" r="11" fill="${accent}" opacity=".3"/>
       <path d="M-40 400 C120 300 260 320 420 220" fill="none" stroke="${secondary}" stroke-width="34" stroke-linecap="round" opacity=".85"/>
       <path d="M-40 452 C120 356 260 372 420 274" fill="none" stroke="${accent}" stroke-width="9" stroke-linecap="round" opacity=".8"/>
       <g fill="${accent}" opacity=".85">
@@ -95,43 +96,44 @@ export function GET(req: NextRequest) {
   const secondary = safeColor(params.get("secondary"), "#00A3FF");
   const accent = safeColor(params.get("accent"), "#FFFFFF");
   const seed = params.get("seed") || "besu";
-  const team = (params.get("team") || "TEAM").replace(/[^A-Za-z0-9 .'-]/g, "").slice(0, 18).toUpperCase();
   const requested = params.get("variant");
   const explicit = requested ? Number(requested) : Number.NaN;
   const variant = Number.isInteger(explicit) && explicit >= 0 && explicit <= 3
     ? explicit
     : seedValue(seed) % 4;
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024" width="1536" height="1024" role="img" aria-label="${team} uniform preview">
+  const product = getDesignerProduct(req.nextUrl.searchParams.get("product") || "basketball-uniform");
+  const family = product?.previewFamily || "basketball-jersey";
+  const shapes: Record<string, string> = {
+    "sleeved-jersey": "M40 55 L135 8 Q200 65 265 8 L360 55 L400 155 L330 185 L310 135 L310 470 H90 L90 135 L70 185 L0 155 Z",
+    "volleyball-long": "M40 55 L135 8 Q200 65 265 8 L360 55 L400 435 L330 450 L310 135 L310 470 H90 L90 135 L70 450 L0 435 Z",
+    "baseball-jersey": "M40 55 L135 8 L200 70 L265 8 L360 55 L400 155 L330 185 L310 135 L310 470 H90 L90 135 L70 185 L0 155 Z",
+    "hoodie": "M200 0 Q130 0 125 60 L40 100 L0 430 L70 450 L90 175 V470 H310 V175 L330 450 L400 430 L360 100 L275 60 Q270 0 200 0 Z",
+    "polo": "M40 55 L135 8 L175 50 L200 75 L225 50 L265 8 L360 55 L400 155 L330 185 L310 135 L310 470 H90 L90 135 L70 185 L0 155 Z",
+    "track-crop": "M105 10 L150 0 Q200 65 250 0 L295 10 L320 100 L300 280 H100 L80 100 Z",
+    "track-tank": JERSEY,
+    "pants": "M56 0 H344 L330 470 H225 L200 130 L175 470 H70 Z",
+    "spandex": "M56 0 H344 L330 180 H224 L200 95 L176 180 H70 Z",
+    "cap": "M50 230 Q50 20 200 20 Q350 20 350 230 L400 280 H0 Z",
+    "bag": "M80 100 Q80 40 130 40 H270 Q320 40 320 100 L350 430 H50 Z",
+  };
+  const topPath = shapes[family] || JERSEY;
+  const bottomPath = product?.sport === "Baseball" ? shapes.pants : family === "spandex" ? shapes.spandex : SHORTS;
+  const presentation = (x: number, prefix: string) => {
+    if (product?.kind === "bottom") return `<g transform="translate(${x + 120},250) scale(1.2,1)">${garment(bottomPath, `${prefix}s-${variant}`, variant, primary, secondary, accent)}</g>`;
+    if (product?.kind === "accessory") return `<g transform="translate(${x},230) scale(1.8,1)">${garment(topPath, `${prefix}a-${variant}`, variant, primary, secondary, accent)}</g>`;
+    return `<g transform="translate(${x},110) scale(1.8,1)">${garment(topPath, `${prefix}j-${variant}`, variant, primary, secondary, accent)}</g>` +
+      (product?.kind === "kit" ? `<g transform="translate(${x + 120},610) scale(1.2,1)">${garment(bottomPath, `${prefix}s-${variant}`, variant, primary, secondary, accent)}</g>` : "");
+  };
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024" width="1536" height="1024" role="img" aria-label="Typography-free sample uniform preview">
   <rect width="1536" height="1024" fill="#f4f3ef"/>
   <g font-family="Helvetica, Arial, sans-serif" font-weight="700" fill="#8b8b85" font-size="26" letter-spacing="4">
-    <text x="330" y="70" text-anchor="middle">FRONT</text>
-    <text x="1108" y="70" text-anchor="middle">BACK</text>
+    <text x="384" y="70" text-anchor="middle">FRONT</text>
+    <text x="1152" y="70" text-anchor="middle">BACK</text>
   </g>
 
-  <g transform="translate(130,110)">
-    ${garment(JERSEY, `fj-${variant}`, variant, primary, secondary, accent)}
-    <text x="200" y="300" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="800"
-      font-size="${team.length > 10 ? 42 : 56}" fill="${accent}" letter-spacing="2"
-      stroke="rgba(0,0,0,.35)" stroke-width="1.5">${team}</text>
-  </g>
-  <g transform="translate(130,610)">
-    ${garment(SHORTS, `fs-${variant}`, variant, primary, secondary, accent)}
-  </g>
-
-  <g transform="translate(908,110)">
-    ${garment(JERSEY, `bj-${variant}`, variant, primary, secondary, accent)}
-    <text x="200" y="150" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="700"
-      font-size="34" fill="${accent}" letter-spacing="3">PLAYER</text>
-    <text x="200" y="330" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="800"
-      font-size="150" fill="${accent}" stroke="rgba(0,0,0,.35)" stroke-width="2">24</text>
-  </g>
-  <g transform="translate(908,610)">
-    ${garment(SHORTS, `bs-${variant}`, variant, primary, secondary, accent)}
-  </g>
-
-  <text x="768" y="988" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="600"
-    font-size="22" fill="#a8a8a0" letter-spacing="2">DETERMINISTIC PREVIEW RENDER — QA MODE</text>
+  ${presentation(24, "f")}
+  ${presentation(792, "b")}
 </svg>`;
 
   return new Response(svg, {

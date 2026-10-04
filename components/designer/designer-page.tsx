@@ -43,6 +43,7 @@ export function DesignerPage() {
   const reduceMotion = useReducedMotion();
 
   const store = useDesignerStore();
+  const mockPreview = store.concepts.some((concept) => concept.assetUrl.includes("/api/designer/mock"));
   const stepIndex = store.activeStep;
   const step = stepIdFromIndex(stepIndex);
   const stepDef = DESIGNER_STEPS[stepIndex] || DESIGNER_STEPS[0];
@@ -118,7 +119,7 @@ export function DesignerPage() {
               </div>
               <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-black/[0.07] bg-white px-2.5 py-1.5 text-[9px] font-semibold text-foreground/70 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
                 <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
-                GPT Image 2
+                {mockPreview ? "Test preview" : "GPT Image 2"}
               </span>
             </div>
             <div className="overflow-x-auto rounded-xl bg-black/[0.035] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

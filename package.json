@@ -2,13 +2,13 @@
   "name": "my-v0-project",
   "version": "0.1.0",
   "private": true,
-  "description": "BESU Customs 2D AI uniform designer — product-aware team uniform builder with Shopify checkout (legacy 3D configurator retained for history)",
+  "description": "BESU Customs 2D AI uniform designer \u2014 product-aware team uniform builder with Shopify checkout (legacy 3D configurator retained for history)",
   "scripts": {
     "build": "next build",
     "dev": "next dev",
     "lint": "eslint app/page.tsx components/designer lib/designer app/api/designer --max-warnings=0",
     "typecheck": "tsc --noEmit",
-    "test:designer": "node scripts/verify-designer-2d.mjs && node scripts/verify-designer-catalog.mjs && node scripts/verify-four-concepts.mjs && node scripts/verify-designer-checkout-payload.mjs && node scripts/verify-hybrid-designer-flow.mjs && node scripts/verify-designer-generation-route.mjs",
+    "test:designer": "node scripts/verify-designer-2d.mjs && node scripts/verify-designer-catalog.mjs && node scripts/verify-four-concepts.mjs && node scripts/verify-designer-checkout-payload.mjs && node scripts/verify-hybrid-designer-flow.mjs && node scripts/verify-designer-generation-route.mjs && node scripts/verify-designer-reliability.mjs && node scripts/verify-team-name-placement.mjs",
     "start": "next start"
   },
   "dependencies": {

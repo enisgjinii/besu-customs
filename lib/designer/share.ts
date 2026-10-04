@@ -1,8 +1,11 @@
+import { z } from "zod";
+import { getDesignerProduct } from "./products";
 import type { DesignerState } from "./types";
 
 // A shareable design link encodes the essential design inputs (not heavy artwork)
 // so a teammate can re-open the brief, colors and team name on load and re-generate.
 export interface SharePayload {
+  productId?: string;
   sport: string;
   garmentType: DesignerState["garmentType"];
   style: DesignerState["style"];
@@ -14,6 +17,7 @@ export interface SharePayload {
 
 export function toSharePayload(state: DesignerState): SharePayload {
   return {
+    productId: state.productId,
     sport: state.sport,
     garmentType: state.garmentType,
     style: state.style,
@@ -33,11 +37,19 @@ export function encodeSharePayload(payload: SharePayload): string {
 }
 
 export function decodeSharePayload(encoded: string): SharePayload | null {
+  if (encoded.length > 12000) return null;
   try {
     const json = decodeURIComponent(atob(encoded));
     const value = JSON.parse(json);
-    if (!value || typeof value !== "object") return null;
-    return value as SharePayload;
+    const parsed = z.object({
+      productId: z.string().optional(), sport: z.string().max(40),
+      garmentType: z.enum(["jersey", "shorts", "uniform", "accessory"]),
+      style: z.enum(["modern", "minimal", "geometric", "retro", "aggressive"]),
+      teamName: z.string().max(60), prompt: z.string().max(800), colorsEnabled: z.boolean(),
+      colors: z.object({ primary: z.string().regex(/^#[a-f0-9]{6}$/i), secondary: z.string().regex(/^#[a-f0-9]{6}$/i), accent: z.string().regex(/^#[a-f0-9]{6}$/i) }),
+    }).safeParse(value);
+    if (!parsed.success || (parsed.data.productId && !getDesignerProduct(parsed.data.productId))) return null;
+    return parsed.data;
   } catch {
     return null;
   }

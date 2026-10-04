@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { getDesignerProduct } from "@/lib/designer/products";
 import { assertOpenAiConfigured, getOpenAiConfig } from "@/lib/designer/config";
 import { buildArtworkPrompt, type GenerationMode } from "@/lib/designer/openai-service";
-import { isAllowedDesignerAssetUrl, decodeInlineDesignerAsset, isInlineDesignerAssetUrl, storeGeneratedAsset } from "@/lib/designer/storage-service";
+import { assertArtworkStorageConfigured, isAllowedDesignerAssetUrl, decodeInlineDesignerAsset, isInlineDesignerAssetUrl, storeGeneratedAsset } from "@/lib/designer/storage-service";
 
 // GPT Image can legitimately take close to two minutes for complex, high-quality renders.
 // Leave enough headroom for the upstream response, PNG validation and storage without letting an
@@ -20,8 +21,9 @@ const colorsSchema = z.object({
 
 const schema = z
   .object({
+    productId: z.string().optional(),
     garmentType: z.enum(["jersey", "shorts", "uniform", "accessory"]),
-    designDescription: z.string().trim().min(8).max(800),
+    designDescription: z.string().trim().min(8).max(1600),
     teamName: z.string().trim().min(1).max(60),
     colors: colorsSchema.optional(),
     style: z.enum(["modern", "minimal", "geometric", "retro", "aggressive"]).default("modern"),
@@ -39,6 +41,9 @@ const schema = z
     requestId: z.string().uuid(),
   })
   .superRefine((value, ctx) => {
+    if (value.productId && !getDesignerProduct(value.productId)) {
+      ctx.addIssue({ code: "custom", path: ["productId"], message: "Unknown product." });
+    }
     const mode: GenerationMode = value.mode;
     if ((mode === "refine" || mode === "color_variation") && !value.previousAssetUrl) {
       ctx.addIssue({
@@ -133,7 +138,7 @@ async function loadPreviousAssetBytes(url: string, signal: AbortSignal): Promise
     return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   }
 
-  const previous = await fetch(url, { signal, cache: "no-store" });
+  const previous = await fetch(url, { signal, cache: "no-store", redirect: "error" });
   if (!previous.ok) throw toError("invalid_previous_asset", "The previous design could not be loaded for correction.", 400);
   const bytes = await previous.arrayBuffer();
   if (bytes.byteLength > 10 * 1024 * 1024) {
@@ -150,7 +155,7 @@ async function requestOpenAiImage(
   signal: AbortSignal,
   origin: string,
 ) {
-  const { imageModel } = getOpenAiConfig();
+  const { imageModel, apiKey } = getOpenAiConfig();
   const prompt = buildArtworkPrompt({
     garmentType: input.garmentType,
     designDescription: input.designDescription,
@@ -199,7 +204,7 @@ async function requestOpenAiImage(
     form.append("image", new Blob([bytes], { type: "image/png" }), "previous-design.png");
     return fetch("https://api.openai.com/v1/images/edits", {
       method: "POST",
-      headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+      headers: { Authorization: `Bearer ${apiKey}` },
       body: form,
       signal,
     });
@@ -208,7 +213,7 @@ async function requestOpenAiImage(
   return fetch("https://api.openai.com/v1/images/generations", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+      Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(base),
@@ -224,7 +229,22 @@ export async function POST(req: NextRequest) {
 
   let rawInput: unknown;
   try {
-    rawInput = await req.json();
+    const reader = req.body?.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    if (reader) {
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        size += chunk.value.byteLength;
+        if (size > MAX_BODY_BYTES) {
+          await reader.cancel();
+          return NextResponse.json({ error: "The design request is too large.", code: "body_too_large" }, { status: 413 });
+        }
+        chunks.push(chunk.value);
+      }
+    }
+    rawInput = JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } catch {
     return NextResponse.json(
       { error: "Please check the design details.", code: "invalid_input" },
@@ -241,6 +261,14 @@ export async function POST(req: NextRequest) {
   }
 
   const input = parsed.data;
+  const product = input.productId ? getDesignerProduct(input.productId) : undefined;
+  if (product) {
+    input.garmentType = product.garmentType;
+    input.sport = product.sport;
+    input.productGarmentDescription = product.aiGarmentDescription;
+  } else if (process.env.NODE_ENV === "production") {
+    return NextResponse.json({ error: "Choose a product before generating.", code: "invalid_input" }, { status: 400 });
+  }
   const now = Date.now();
   cleanup(now);
 
@@ -283,7 +311,7 @@ export async function POST(req: NextRequest) {
       };
       const mock = {
         id,
-        assetUrl: `${req.nextUrl.origin}/api/designer/mock?primary=${encodeURIComponent(colors.primary)}&secondary=${encodeURIComponent(colors.secondary)}&accent=${encodeURIComponent(colors.accent)}&view=${input.view}&seed=${identity.seed}&variant=${identity.variant}&rev=${id.slice(0, 8)}&team=${encodeURIComponent(input.teamName.slice(0, 18))}`,
+        assetUrl: `${req.nextUrl.origin}/api/designer/mock?primary=${encodeURIComponent(colors.primary)}&secondary=${encodeURIComponent(colors.secondary)}&accent=${encodeURIComponent(colors.accent)}&view=${input.view}&seed=${identity.seed}&variant=${identity.variant}&rev=${id.slice(0, 8)}&product=${encodeURIComponent(input.productId || "basketball-uniform")}`,
         createdAt: new Date().toISOString(),
         mock: true,
         mode: input.mode,
@@ -294,17 +322,24 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(mock);
     }
 
+    assertArtworkStorageConfigured();
     const controller = new AbortController();
+    const abortFromClient = () => controller.abort();
+    if (req.signal.aborted) controller.abort();
+    else req.signal.addEventListener("abort", abortFromClient, { once: true });
     const timeout = setTimeout(() => controller.abort(), OPENAI_IMAGE_TIMEOUT_MS);
     let upstream: Response;
+    let upstreamBody: unknown;
     try {
       upstream = await requestOpenAiImage(input, controller.signal, req.nextUrl.origin);
+      upstreamBody = await upstream.json();
     } finally {
       clearTimeout(timeout);
+      req.signal.removeEventListener("abort", abortFromClient);
     }
 
     if (!upstream.ok) {
-      const e = (await upstream.json().catch(() => ({}))) as { error?: { message?: string; code?: string } };
+      const e = (upstreamBody || {}) as { error?: { message?: string; code?: string } };
       const upstreamMessage = e.error?.message || "";
       const billingBlocked =
         e.error?.code === "insufficient_quota" || /billing|credit|quota/i.test(upstreamMessage);
@@ -316,7 +351,7 @@ export async function POST(req: NextRequest) {
           ? "invalid_openai_key"
           : upstream.status === 429
             ? "rate_limited"
-            : e.error?.code || "upstream_error";
+            : upstream.status >= 500 ? "upstream_error" : e.error?.code || "invalid_input";
       const message =
         code === "insufficient_quota"
           ? "OpenAI image generation is not available because billing or credits are not active."
@@ -337,7 +372,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: message, code }, { status });
     }
 
-    const data = (await upstream.json()) as { data?: { b64_json?: string }[] };
+    const data = upstreamBody as { data?: { b64_json?: string }[] };
     const encoded = data.data?.[0]?.b64_json;
     if (!encoded) throw new Error("The image service returned no artwork.");
 
@@ -373,11 +408,15 @@ export async function POST(req: NextRequest) {
     if (status >= 500) {
       console.error("Designer generation failed", {
         code: typed.code || "generation_failed",
-        message: typed.message || "Unknown error",
+        requestId: input.requestId,
+        mode: input.mode,
+        productId: input.productId,
+        conceptIndex: input.conceptIndex,
+        durationMs: Date.now() - now,
       });
     }
     return NextResponse.json(
-      { error: typed.message || "Generation failed.", code: typed.code || "generation_failed" },
+      { error: status >= 500 ? "The design could not be completed. Please try again." : typed.message || "Generation failed.", code: typed.code || "generation_failed" },
       { status },
     );
   }

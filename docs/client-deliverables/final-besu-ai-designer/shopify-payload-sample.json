@@ -1,7 +1,7 @@
 {
   "blocked": false,
-  "designId": "25026c51-707a-4196-ae3f-898828d98648",
-  "frontArtwork": "http://localhost:3200/api/designer/mock?primary=%230A0A0A&secondary=%2300A3FF&accent=%23FFFFFF&view=front&seed=1p8rftb&variant=0&rev=a48c5256&team=GALACTIC",
+  "designId": "69c2357e-95d9-4153-af54-c9a564df3b9c",
+  "frontArtwork": "http://localhost:3200/api/designer/mock?primary=%230A0A0A&secondary=%2300A3FF&accent=%23FFFFFF&view=front&seed=1p8rftb&variant=0&rev=e7cb6615&product=basketball-uniform",
   "items": 4,
   "variantIds": [
     51354887192854,
@@ -23,6 +23,6 @@
   ],
   "hasBase64": false,
   "designIdOnItems": true,
-  "note": "Design: 25026c51-707a-4196-ae3f-898828d98648 | Team: GALACTIC | Product: Basketball Uniform | Components: basketball-jersey + half-short | Qty: 5 | Customer: Michael Bryant <michael@besucustoms.com>",
-  "capturedAt": "2026-10-02T12:07:20.336Z"
+  "note": "Design: 69c2357e-95d9-4153-af54-c9a564df3b9c | Team: GALACTIC | Product: Basketball Uniform | Components: basketball-jersey + half-short | Qty: 5 | Customer: Michael Bryant <michael@besucustoms.com>",
+  "capturedAt": "2026-10-03T20:41:46.655Z"
 }
