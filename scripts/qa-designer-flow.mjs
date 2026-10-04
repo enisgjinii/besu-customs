@@ -534,6 +534,9 @@ await check("actual PNG/SVG/PDF/ZIP downloads contain the approved artwork and m
 // ---------------------------------------------------------------------------
 // Shopify handoff: run the designer inside a same-origin parent frame
 // ---------------------------------------------------------------------------
+// Reuse the accepted real artwork across viewport checks instead of charging for
+// a second concept batch solely to exercise responsive layouts.
+const acceptedFlowSnapshot = await page.evaluate(`return localStorage.getItem("besu-direct-ai-designer-v1");`);
 await check("Shopify checkout posts a besu:checkout payload carrying the current design", async () => {
   // The designer only posts to a parent frame. Reuse the app's own origin as that parent so
   // window.parent differs from window and the real postMessage path executes.
@@ -671,6 +674,11 @@ await check("reduced motion is honoured", async () => {
 // Responsive sweep — rebuild the flow state, then capture each breakpoint
 // ===========================================================================
 async function buildFlowState() {
+  if (LIVE && acceptedFlowSnapshot) {
+    await page.evaluate(`localStorage.setItem("besu-direct-ai-designer-v1", ${JSON.stringify(acceptedFlowSnapshot)}); return true;`);
+    await page.goto(BASE);
+    return;
+  }
   await page.evaluate(`localStorage.clear(); return true;`);
   await page.goto(BASE);
   await openStep("Brief");
