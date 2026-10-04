@@ -1,0 +1,194 @@
+{
+  "ranAt": "2026-10-04T12:22:33.429Z",
+  "baseUrl": "https://besu-customs.vercel.app",
+  "mode": "Retained real production GPT Image 2 artwork; zero new AI requests",
+  "passed": 19,
+  "failed": 0,
+  "checks": [
+    {
+      "name": "real concept 1: lettering fits visible torso",
+      "ok": true,
+      "detail": {
+        "text": "GALACTIC",
+        "x": 365.5,
+        "width": 218.99998474121094,
+        "left": 256,
+        "right": 474.99998474121094,
+        "fontSize": 47.708333333333336,
+        "pending": false
+      }
+    },
+    {
+      "name": "real concept 2: lettering fits visible torso",
+      "ok": true,
+      "detail": {
+        "text": "GALACTIC",
+        "x": 429.5,
+        "width": 224.99998474121094,
+        "left": 317,
+        "right": 541.9999847412109,
+        "fontSize": 48.958333333333336,
+        "pending": false
+      }
+    },
+    {
+      "name": "real concept 3: lettering fits visible torso",
+      "ok": true,
+      "detail": {
+        "text": "GALACTIC",
+        "x": 389.5,
+        "width": 252.99996948242188,
+        "left": 263,
+        "right": 515.9999694824219,
+        "fontSize": 54.79166666666667,
+        "pending": false
+      }
+    },
+    {
+      "name": "real concept 4: lettering fits visible torso",
+      "ok": true,
+      "detail": {
+        "text": "GALACTIC",
+        "x": 423.5,
+        "width": 251,
+        "left": 298,
+        "right": 549,
+        "fontSize": 54.375,
+        "pending": false
+      }
+    },
+    {
+      "name": "unselected real concepts keep downstream steps locked",
+      "ok": true
+    },
+    {
+      "name": "refined and recolored real master remains authoritative",
+      "ok": true,
+      "detail": {
+        "designId": "6ddf83ff-bdf3-4f95-83db-92ea6fb59f0a",
+        "history": 2
+      }
+    },
+    {
+      "name": "back shows exact roster lettering with fitted placement",
+      "ok": true,
+      "detail": [
+        {
+          "role": "playerName",
+          "text": "Bryant",
+          "x": 1156,
+          "width": 166.794189453125
+        },
+        {
+          "role": "number",
+          "text": "24",
+          "x": 1156.5,
+          "width": 175.7823944091797
+        }
+      ]
+    },
+    {
+      "name": "fresh production PNG/SVG/PDF/ZIP downloads retain fitted lettering",
+      "ok": true,
+      "detail": {
+        "files": 6,
+        "designId": "6ddf83ff-bdf3-4f95-83db-92ea6fb59f0a",
+        "quantity": 5
+      }
+    },
+    {
+      "name": "desktop 1440x900: fitted real artwork and usable layout",
+      "ok": true,
+      "detail": {
+        "overflow": 0,
+        "pending": false,
+        "concepts": 4
+      }
+    },
+    {
+      "name": "laptop 1280x800: fitted real artwork and usable layout",
+      "ok": true,
+      "detail": {
+        "overflow": 0,
+        "pending": false,
+        "concepts": 4
+      }
+    },
+    {
+      "name": "tablet-portrait 820x1180: fitted real artwork and usable layout",
+      "ok": true,
+      "detail": {
+        "overflow": 0,
+        "pending": false,
+        "concepts": 4
+      }
+    },
+    {
+      "name": "tablet-landscape 1180x820: fitted real artwork and usable layout",
+      "ok": true,
+      "detail": {
+        "overflow": 0,
+        "pending": false,
+        "concepts": 4
+      }
+    },
+    {
+      "name": "mobile 390x844: fitted real artwork and usable layout",
+      "ok": true,
+      "detail": {
+        "overflow": 0,
+        "pending": false,
+        "concepts": 4
+      }
+    },
+    {
+      "name": "mobile-large 430x932: fitted real artwork and usable layout",
+      "ok": true,
+      "detail": {
+        "overflow": 0,
+        "pending": false,
+        "concepts": 4
+      }
+    },
+    {
+      "name": "wide 1920x1080: fitted real artwork and usable layout",
+      "ok": true,
+      "detail": {
+        "overflow": 0,
+        "pending": false,
+        "concepts": 4
+      }
+    },
+    {
+      "name": "mobile-small 360x800: fitted real artwork and usable layout",
+      "ok": true,
+      "detail": {
+        "overflow": 0,
+        "pending": false,
+        "concepts": 4
+      }
+    },
+    {
+      "name": "mobile-375 375x812: fitted real artwork and usable layout",
+      "ok": true,
+      "detail": {
+        "overflow": 0,
+        "pending": false,
+        "concepts": 4
+      }
+    },
+    {
+      "name": "no extra AI charges during artwork recheck",
+      "ok": true,
+      "detail": "0 generation requests"
+    },
+    {
+      "name": "no uncaught exceptions or unexpected browser errors",
+      "ok": true
+    }
+  ],
+  "consoleErrors": [],
+  "failedRequests": [],
+  "pageExceptions": [],
+  "generationRequests": 0
+}

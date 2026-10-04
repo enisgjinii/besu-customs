@@ -1,0 +1,48 @@
+{
+  "checkedAt": "2026-10-04T12:22:39.048Z",
+  "testedCommit": "bcff63cd2a9fd3eb58e15237796f46744ea4d811",
+  "branch": "main",
+  "deploymentId": "dpl_482iiVsW7J4SoRRpPXPrmP9szs7P",
+  "deploymentUrl": "https://besu-customs-464lr4hsf-enisenisnisis-projects.vercel.app",
+  "productionAlias": "https://besu-customs.vercel.app",
+  "deploymentState": "READY",
+  "ciStatus": "success",
+  "ciRunId": 37201701530,
+  "ciUrl": "https://github.com/enisgjinii/besu-customs/actions/runs/37201701530",
+  "qualityGate": {
+    "lint": "PASS",
+    "typecheck": "PASS",
+    "testDesigner": "PASS",
+    "build": "PASS",
+    "nodeVersion": "v26.4.0",
+    "nextVersion": "16.2.11"
+  },
+  "fixes": [
+    {
+      "commit": "da47010",
+      "description": "Durable Vercel Blob artwork storage and shared failure handling"
+    },
+    {
+      "commit": "5602988",
+      "description": "Reuse live artwork for responsive checks"
+    },
+    {
+      "commit": "beb6efa",
+      "description": "Read managed OIDC from runtime request header"
+    },
+    {
+      "commit": "50bcf1b",
+      "description": "Use supported opaque generation/edit background; executed request regression tests"
+    },
+    {
+      "commit": "f0eee6a",
+      "description": "Fit and center exact basketball lettering to each real master torso; wait for settled export typography"
+    },
+    {
+      "commit": "bcff63c",
+      "description": "Restore validated refinement history and preview player after reload"
+    }
+  ],
+  "liveAiCommit": "50bcf1b18fccca4e10a8018370cdb685ea1eb2b7",
+  "liveAiDeploymentId": "dpl_DLaiZ8V9QhdBTgGASBvsuqaJy3r2"
+}

@@ -1,0 +1,76 @@
+{
+  "checkedAt": "2026-10-04T12:15:38.565Z",
+  "results": [
+    {
+      "id": "6ddf83ff-bdf3-4f95-83db-92ea6fb59f0a",
+      "mode": "generate",
+      "assetUrl": "https://6wq7chjlrnojh4iz.public.blob.vercel-storage.com/generated/2026-10-04/6ddf83ff-bdf3-4f95-83db-92ea6fb59f0a.png",
+      "status": 200,
+      "contentType": "image/png",
+      "validPng": true,
+      "bytes": 2110336,
+      "sha256": "ec38ba7d93741de2117b79bd8fec1a122abeeb8aa3fa381384a32bef656009c4",
+      "file": "artwork/01-generate.png"
+    },
+    {
+      "id": "30dd7b2a-9ba3-4857-9654-38659a872e97",
+      "mode": "generate",
+      "assetUrl": "https://6wq7chjlrnojh4iz.public.blob.vercel-storage.com/generated/2026-10-04/30dd7b2a-9ba3-4857-9654-38659a872e97.png",
+      "status": 200,
+      "contentType": "image/png",
+      "validPng": true,
+      "bytes": 2146961,
+      "sha256": "52f572bad0a0feabdda1cfe98e9a1bcabbc1b0f3cd6178488e68bc1e443f1201",
+      "file": "artwork/02-generate.png"
+    },
+    {
+      "id": "802cd586-b9fb-46f8-b4c8-cdf75ab141f6",
+      "mode": "generate",
+      "assetUrl": "https://6wq7chjlrnojh4iz.public.blob.vercel-storage.com/generated/2026-10-04/802cd586-b9fb-46f8-b4c8-cdf75ab141f6.png",
+      "status": 200,
+      "contentType": "image/png",
+      "validPng": true,
+      "bytes": 2145867,
+      "sha256": "44957ae1335e4386502296c991a0007baa81ce330f4fc66c82d3b367694b9a7d",
+      "file": "artwork/03-generate.png"
+    },
+    {
+      "id": "8dd1b07b-86c7-4908-8a9b-b94a7c145653",
+      "mode": "generate",
+      "assetUrl": "https://6wq7chjlrnojh4iz.public.blob.vercel-storage.com/generated/2026-10-04/8dd1b07b-86c7-4908-8a9b-b94a7c145653.png",
+      "status": 200,
+      "contentType": "image/png",
+      "validPng": true,
+      "bytes": 2149095,
+      "sha256": "429575f6eeb22366838f38804b94f2f9b57ff742c672606b2ec828694ac71678",
+      "file": "artwork/04-generate.png"
+    },
+    {
+      "id": "31688bab-f2b5-46f6-905c-3fc3c1f36e14",
+      "mode": "refine",
+      "assetUrl": "https://6wq7chjlrnojh4iz.public.blob.vercel-storage.com/generated/2026-10-04/31688bab-f2b5-46f6-905c-3fc3c1f36e14.png",
+      "status": 200,
+      "contentType": "image/png",
+      "validPng": true,
+      "bytes": 2130512,
+      "sha256": "f8f8568e4a400a50acdbc0783165ff7069672f62e60041f360ca247966e2ca6e",
+      "file": "artwork/05-refine.png"
+    },
+    {
+      "id": "7a90b042-9454-46ca-8745-6f594310a0b9",
+      "mode": "color_variation",
+      "assetUrl": "https://6wq7chjlrnojh4iz.public.blob.vercel-storage.com/generated/2026-10-04/7a90b042-9454-46ca-8745-6f594310a0b9.png",
+      "status": 200,
+      "contentType": "image/png",
+      "validPng": true,
+      "bytes": 2096369,
+      "sha256": "50ada18a0230c46667a450513cc1dd77837e66c1e3fdfdf8686b18a67729563f",
+      "file": "artwork/06-color_variation.png"
+    }
+  ],
+  "priorDeploymentStorageProbe": {
+    "status": 200,
+    "assetUrl": "https://6wq7chjlrnojh4iz.public.blob.vercel-storage.com/generated/2026-10-04/90f38bee-d61a-4d89-87be-8ab7f2a7067a.png",
+    "contentType": "image/png"
+  }
+}

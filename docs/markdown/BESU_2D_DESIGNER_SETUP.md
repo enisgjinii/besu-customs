@@ -28,6 +28,8 @@ Refine, Roster, and Order are locked until `selectedConceptId` exists. Selecting
 
 The free-form brief is sanitized so the literal team name never reaches the image model (it is replaced with "the team"). Exact customer wording is owned end-to-end by the deterministic SVG overlay in `components/designer/uniform-typography-overlay.tsx`, with product-aware chest zones defined in `lib/designer/typography.ts` (`TYPOGRAPHY_PROFILES`). Uploaded logos are still composited by `components/designer/approved-logo-overlay.tsx`.
 
+Basketball boards measure visible torso bounds against the neutral studio background, so lettering follows slight front/back composition shifts instead of fitting the whole board. Uncertain image detection falls back to conservative canonical zones. Exports wait for the same settled placement used by the preview. Persisted refinement/recolor history and the selected preview player are validated and restored on reload; unsafe or mismatched versions are discarded.
+
 ## Front/back presentation
 
 `components/designer/garment-canvas.tsx` crops the same master concept into a true FRONT or BACK view. The user switches views with one click; no manual pan/zoom is required. The same SVG typography layer is used in previews and production exports, so the visible customer wording matches the order data.

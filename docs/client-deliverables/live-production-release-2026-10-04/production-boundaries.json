@@ -1,0 +1,30 @@
+{
+  "checkedAt": "2026-10-04T11:41:44.575Z",
+  "results": [
+    {
+      "path": "/api/designer/generate",
+      "status": 400,
+      "body": {
+        "error": "Please check the design details.",
+        "code": "invalid_input"
+      }
+    },
+    {
+      "path": "/api/designer/order-confirmation",
+      "status": 403,
+      "body": {
+        "error": "Verified order authorization is required."
+      }
+    },
+    {
+      "url": "https://c3e270-bf.myshopify.com/cart.js",
+      "finalUrl": "https://c3e270-bf.myshopify.com/cart.js",
+      "status": 404
+    },
+    {
+      "url": "https://www.besucustoms.com",
+      "finalUrl": "https://www.ironstarhelsinki.com/",
+      "status": 200
+    }
+  ]
+}

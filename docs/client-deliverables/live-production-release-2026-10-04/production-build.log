@@ -1,0 +1,67 @@
+
+> my-v0-project@0.1.0 build /Users/enisgjini/Desktop/besu-customs
+> next build
+
+▲ Next.js 16.2.11 (Turbopack)
+- Environments: .env.production.local, .env.local, .env
+- Experiments (use with caution):
+  · optimizePackageImports
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 4.8s
+  Running TypeScript ...
+  Finished TypeScript in 4.9s ...
+  Collecting page data using 9 workers ...
+  Generating static pages using 9 workers (0/36) ...
+  Generating static pages using 9 workers (9/36) 
+  Generating static pages using 9 workers (18/36) 
+  Generating static pages using 9 workers (27/36) 
+✓ Generating static pages using 9 workers (36/36) in 193ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ○ /admin
+├ ○ /admin/ai-generator
+├ ○ /admin/analytics
+├ ○ /admin/analytics/user-activity
+├ ○ /admin/logs
+├ ○ /admin/models
+├ ○ /admin/orders
+├ ○ /admin/settings
+├ ○ /admin/system
+├ ○ /admin/users
+├ ƒ /api/admin/users
+├ ƒ /api/auth/user
+├ ƒ /api/designer/asset/[day]/[file]
+├ ƒ /api/designer/generate
+├ ƒ /api/designer/logo
+├ ƒ /api/designer/mock
+├ ƒ /api/designer/order-confirmation
+├ ƒ /api/extract-material-names
+├ ƒ /api/extract-materials
+├ ƒ /api/generate-image
+├ ƒ /api/logs
+├ ƒ /api/logs/geo
+├ ƒ /api/materials
+├ ƒ /api/models
+├ ƒ /api/models/stats
+├ ƒ /api/models/sync
+├ ƒ /api/models/test
+├ ƒ /api/send-design
+├ ƒ /api/settings/runware
+├ ƒ /api/settings/runware/test
+├ ○ /icon.svg
+├ ○ /login
+├ ○ /materials
+├ ○ /review
+├ ○ /signup
+└ ○ /texture-generator
+
+
+ƒ Proxy (Middleware)
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
