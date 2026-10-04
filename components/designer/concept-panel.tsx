@@ -95,6 +95,7 @@ export function ConceptPanel() {
                   />
                   <ApprovedLogoOverlay view="board" logoUrl={s.logoUrl} />
                   <UniformTypographyOverlay
+                    artworkUrl={concept.assetUrl}
                     view="board"
                     garmentType={s.garmentType}
                     teamName={s.teamName}

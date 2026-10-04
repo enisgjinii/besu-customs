@@ -1,15 +1,18 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DesignerColors, GarmentType, GarmentView } from "@/lib/designer/types";
 import {
   getTypographyPlacement,
+  measureArtworkTypographyBounds,
+  type ArtworkTypographyBounds,
   type TypographyProfileId,
   type TypographyRole,
   type TypographySpace,
 } from "@/lib/designer/typography";
 
 interface UniformTypographyOverlayProps {
+  artworkUrl?: string;
   view: GarmentView | "board";
   garmentType: GarmentType;
   teamName: string;
@@ -21,6 +24,34 @@ interface UniformTypographyOverlayProps {
   typographyProfile?: TypographyProfileId;
 }
 
+const measuredArtwork = new Map<string, Promise<ArtworkTypographyBounds>>();
+function artworkBounds(url: string) {
+  const cached = measuredArtwork.get(url);
+  if (cached) return cached;
+  const pending = new Promise<ArtworkTypographyBounds>((resolve) => {
+    const image = new window.Image();
+    const timeout = window.setTimeout(() => resolve({}), 5000);
+    image.crossOrigin = "anonymous";
+    image.onload = () => {
+      window.clearTimeout(timeout);
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1536; canvas.height = 1024;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) { resolve({}); return; }
+        context.drawImage(image, 0, 0, 1536, 1024);
+        resolve(measureArtworkTypographyBounds(context.getImageData(0, 0, 1536, 1024).data, 1536, 1024));
+      } catch { resolve({}); }
+    };
+    image.onerror = () => { window.clearTimeout(timeout); resolve({}); };
+    image.src = url;
+  });
+  const oldest = measuredArtwork.keys().next().value;
+  if (measuredArtwork.size >= 32 && oldest) measuredArtwork.delete(oldest);
+  measuredArtwork.set(url, pending);
+  return pending;
+}
+
 function TypographyText({
   role,
   value,
@@ -28,6 +59,7 @@ function TypographyText({
   fontFamily,
   colors,
   typographyProfile,
+  measuredBounds,
 }: {
   role: TypographyRole;
   value: string;
@@ -35,8 +67,9 @@ function TypographyText({
   fontFamily: string;
   colors: DesignerColors;
   typographyProfile?: TypographyProfileId;
+  measuredBounds?: ArtworkTypographyBounds;
 }) {
-  const placement = getTypographyPlacement(role, value, space, typographyProfile);
+  const placement = getTypographyPlacement(role, value, space, typographyProfile, measuredBounds);
   const textRef = useRef<SVGTextElement>(null);
   useLayoutEffect(() => {
     const node = textRef.current;
@@ -85,6 +118,7 @@ function TypographyText({
  * This keeps team/player spelling deterministic through generate, refine, recolor, preview and export.
  */
 export function UniformTypographyOverlay({
+  artworkUrl,
   view,
   garmentType,
   teamName,
@@ -95,6 +129,16 @@ export function UniformTypographyOverlay({
   coordinateSpace = "view",
   typographyProfile,
 }: UniformTypographyOverlayProps) {
+  const [measured, setMeasured] = useState<{ url: string; bounds: ArtworkTypographyBounds }>();
+  const measure = typographyProfile === "basketball" && Boolean(artworkUrl);
+  useEffect(() => {
+    if (!measure || !artworkUrl) return;
+    let active = true;
+    void artworkBounds(artworkUrl).then(bounds => { if (active) setMeasured({ url: artworkUrl, bounds }); });
+    return () => { active = false; };
+  }, [measure, artworkUrl]);
+  const pending = measure && measured?.url !== artworkUrl;
+  const measuredBounds = measured?.url === artworkUrl ? measured?.bounds : undefined;
   // Bottoms-only products and accessories carry no customer typography.
   if (garmentType === "shorts" || garmentType === "accessory") return null;
   if (typographyProfile === "none") return null;
@@ -103,7 +147,7 @@ export function UniformTypographyOverlay({
   const showBack = view === "board" || view === "back";
 
   return (
-    <g pointerEvents="none" aria-hidden="true" data-uniform-typography-overlay="true">
+    <g pointerEvents="none" aria-hidden="true" data-uniform-typography-overlay="true" data-artwork-typography-pending={pending ? "true" : undefined}>
       {showFront ? (
         <TypographyText
           role="teamName"
@@ -112,6 +156,7 @@ export function UniformTypographyOverlay({
           fontFamily={fontFamily}
           colors={colors}
           typographyProfile={typographyProfile}
+          measuredBounds={measuredBounds}
         />
       ) : null}
       {showBack ? (
@@ -123,6 +168,7 @@ export function UniformTypographyOverlay({
             fontFamily={fontFamily}
             colors={colors}
             typographyProfile={typographyProfile}
+            measuredBounds={measuredBounds}
           />
           <TypographyText
             role="number"
@@ -131,6 +177,7 @@ export function UniformTypographyOverlay({
             fontFamily={fontFamily}
             colors={colors}
             typographyProfile={typographyProfile}
+            measuredBounds={measuredBounds}
           />
         </>
       ) : null}

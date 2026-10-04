@@ -66,6 +66,7 @@ export function GarmentCanvas() {
               />
               <ApprovedLogoOverlay view={s.view} logoUrl={s.logoUrl} />
               <UniformTypographyOverlay
+                artworkUrl={artwork}
                 view={s.view}
                 garmentType={s.garmentType}
                 teamName={s.teamName}

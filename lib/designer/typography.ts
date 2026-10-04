@@ -102,11 +102,49 @@ export type TypographyProfileId =
   | "track"
   | "none";
 
-interface TypographyBoundsBox {
+export interface TypographyBoundsBox {
   x: number;
   y: number;
   width: number;
   height: number;
+}
+
+export type ArtworkTypographyBounds = Partial<Record<TypographyRole, TypographyBoundsBox>>;
+
+/** Fit basketball lettering to the visible torso on a neutral studio master.
+ * Model boards can shift the garment within each half. Sample several chest
+ * rows against their background edges; fall back to canonical zones if uncertain.
+ */
+export function measureArtworkTypographyBounds(rgba: Uint8ClampedArray, width: number, height: number): ArtworkTypographyBounds {
+  if (width !== AI_MASTER_BOARD.width || height !== AI_MASTER_BOARD.height || rgba.length !== width * height * 4) return {};
+  const result: ArtworkTypographyBounds = {};
+  for (const role of ["teamName", "playerName", "number"] as const) {
+    const base = DEFAULT_BOUNDS[role];
+    const offset = role === "teamName" ? 0 : AI_MASTER_BOARD.viewWidth;
+    const lefts: number[] = [], rights: number[] = [];
+    const middleY = Math.round(base.y + base.height / 2);
+    for (let y = middleY - 12; y <= middleY + 12; y += 3) {
+      const a = (y * width + offset + 8) * 4;
+      const b = (y * width + offset + 759) * 4;
+      const red = (rgba[a] + rgba[b]) / 2;
+      const green = (rgba[a+1] + rgba[b+1]) / 2;
+      const blue = (rgba[a+2] + rgba[b+2]) / 2;
+      let left = -1, right = -1;
+      for (let x = 64; x < 704; x++) {
+        const at = (y * width + offset + x) * 4;
+        const difference = Math.max(Math.abs(rgba[at] - red), Math.abs(rgba[at+1] - green), Math.abs(rgba[at+2] - blue));
+        if (rgba[at+3] > 200 && difference > 50) { if (left < 0) left = x; right = x; }
+      }
+      if (right - left >= 140 && right - left <= 500) { lefts.push(left); rights.push(right); }
+    }
+    if (lefts.length < 5) continue;
+    lefts.sort((a,b) => a-b); rights.sort((a,b) => a-b);
+    const left = lefts[Math.floor(lefts.length / 2)], right = rights[Math.floor(rights.length / 2)];
+    const center = (left + right) / 2;
+    const safeWidth = Math.min(right - left - 36, 330);
+    result[role] = { ...base, x: center - safeWidth / 2, width: safeWidth };
+  }
+  return result;
 }
 
 export interface TypographyProfile {
@@ -120,9 +158,11 @@ export interface TypographyProfile {
 
 const DEFAULT_BOUNDS: Record<TypographyRole, TypographyBoundsBox> = {
   // These coordinates match the fixed front-left/back-right composition required in the AI prompt.
-  teamName: { x: 194, y: 292, width: 380, height: 86 },
-  playerName: { x: 194, y: 276, width: 380, height: 70 },
-  number: { x: 238, y: 360, width: 292, height: 205 },
+  // Live GPT Image 2 boards place the basketball torso around x=250..515.
+  // Keep lettering inside that garment, rather than fitting the wider board.
+  teamName: { x: 264, y: 292, width: 240, height: 86 },
+  playerName: { x: 264, y: 276, width: 240, height: 70 },
+  number: { x: 264, y: 360, width: 240, height: 205 },
 };
 
 /**
@@ -206,10 +246,12 @@ export function getTypographyPlacement(
   value: string,
   space: TypographySpace = "view",
   profileId?: TypographyProfileId,
+  artworkBounds?: ArtworkTypographyBounds,
 ) {
   const maxLength = role === "number" ? 3 : role === "playerName" ? 18 : 60;
   const text = normalizeExactOverlayText(value, maxLength);
-  const bounds = getTypographyBounds(role, space, profileId);
+  const measured = artworkBounds?.[role];
+  const bounds = measured ? { ...measured, x: measured.x + (space === "board" && role !== "teamName" ? AI_MASTER_BOARD.viewWidth : 0) } : getTypographyBounds(role, space, profileId);
   const fontSize = fitTextToBounds(text || " ", bounds, {
     minSize: role === "number" ? 44 : 18,
     maxSize: role === "number" ? 150 : role === "teamName" ? 60 : 46,

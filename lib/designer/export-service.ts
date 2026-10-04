@@ -49,6 +49,11 @@ async function imageHrefToDataUrl(value: string) {
 }
 
 export async function serializeDesignerSvg(options: { embedImages?: boolean } = {}) {
+  // Export the same settled, image-fitted lettering that the customer approves.
+  for (let attempt = 0; document.querySelector('#production-canvas [data-artwork-typography-pending="true"]'); attempt++) {
+    if (attempt >= 100) throw new Error("Artwork is still loading. Please wait a moment and export again.");
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
   const source = document.querySelector("#production-canvas svg");
   if (!source) throw new Error("Preview is not ready for export.");
   const clone = source.cloneNode(true) as SVGSVGElement;
