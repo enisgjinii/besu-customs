@@ -76,6 +76,7 @@ if (!QUICK) {
     assert.equal(s.artwork.back,saved.state.artwork.back);
     assert.equal(s.selectedConceptId,saved.state.selectedConceptId);
     assert.equal(s.designId,saved.state.designId);
+    assert.equal(s.history.length,2);
     assert.equal(s.colors.secondary.toLowerCase(),"#00a3ff");
     return {designId:s.designId,history:s.history.length};
   });
@@ -99,6 +100,9 @@ if (!QUICK) {
   await check("fresh production PNG/SVG/PDF/ZIP downloads retain fitted lettering", async () => {
     const directory = path.join(PACK,"sample-exports");
     fs.mkdirSync(directory,{recursive:true});
+    for (const file of fs.readdirSync(directory)) {
+      if (/\.(png|svg|pdf|zip)$/.test(file)) fs.unlinkSync(path.join(directory,file));
+    }
     await session.send("Browser.setDownloadBehavior",{behavior:"allow",downloadPath:directory});
     for (const format of ["PNG","SVG","PDF","ZIP"]) {
       const before = new Map(fs.readdirSync(directory).map(f=>[f,fs.statSync(path.join(directory,f)).mtimeMs]));

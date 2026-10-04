@@ -72,6 +72,12 @@ const rosterSchema = z.object({
   id: z.string(), name: z.string().max(60), number: z.string().max(3),
   topSize: z.string(), shortsSize: z.string(), quantity: z.number().int().min(1).max(999),
 });
+const historySchema = z.object({
+  id: z.string().min(1).max(100), prompt: z.string().max(1600),
+  correction: z.string().max(400).optional(), colors: colorsSchema, assetUrl: safeUrl,
+  createdAt: z.string().datetime(), garmentType: z.enum(["jersey", "shorts", "uniform", "accessory"]),
+  view: z.enum(["front", "back"]), mode: z.enum(["generate", "refine", "color_variation"]).optional(),
+});
 
 /** Validate persisted state even when its schema version matches the current version. */
 export function sanitizePersistedDesignerState(value: unknown): DesignerState {
@@ -90,6 +96,7 @@ export function sanitizePersistedDesignerState(value: unknown): DesignerState {
   if ([1, 2, 3, 4].includes(Number(source.conceptCount))) result.conceptCount = Number(source.conceptCount) as DesignerState["conceptCount"];
   if (source.view === "back") result.view = "back";
   if (Array.isArray(source.roster)) result.roster = source.roster.flatMap((row) => { const parsed = rosterSchema.safeParse(row); return parsed.success ? [parsed.data] : []; }).slice(0, 200);
+  if (typeof source.previewPlayerId === "string" && result.roster.some(row => row.id === source.previewPlayerId)) result.previewPlayerId = source.previewPlayerId;
   if (source.customer && typeof source.customer === "object") {
     const customer = source.customer as Record<string, unknown>;
     for (const field of ["name", "email", "phone", "notes"] as const) if (typeof customer[field] === "string") result.customer[field] = customer[field].slice(0, field === "notes" ? 4000 : 200);
@@ -109,6 +116,10 @@ export function sanitizePersistedDesignerState(value: unknown): DesignerState {
       result.selectedConceptId = selected.id;
       result.artwork = { front: front.data, back: back.data };
       result.designId = typeof source.designId === "string" ? source.designId : selected.designId;
+      if (Array.isArray(source.history)) result.history = source.history.flatMap(item => {
+        const parsed = historySchema.safeParse(item);
+        return parsed.success && parsed.data.garmentType === product.garmentType ? [parsed.data] : [];
+      }).slice(0, 12);
     }
   }
   result.activeStep = Math.max(0, Math.min(result.selectedConceptId ? 4 : result.concepts.length ? 2 : 1, Number(source.activeStep) || 0)) as DesignerStep;
