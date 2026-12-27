@@ -575,3 +575,16 @@ Potential next steps for the platform:
 ## Final Notes
 
 This repository is both a customer-facing configurator and an operations toolkit. Runtime code, admin capabilities, and data pipelines are designed to evolve together. The current structure emphasizes maintainability, clearer ownership boundaries, and safer day-to-day development operations.
+
+---
+
+## Author & maintainer
+
+**Enis Gjini** — Full-Stack Engineer & founder of [ANEN Builds](https://anenbuilds.com)  
+Kosovo · Available worldwide
+
+I build software for products that don't fit into templates — real-time 3D configurators, custom commerce platforms, business software and AI-powered tools — from the first interface to the infrastructure behind it.
+
+**Besu Customs — Uniform Designer Platform** is part of my project portfolio. It is built with Next.js, React, Three.js, Tailwind, TypeScript, Supabase. See [AUTHOR.md](AUTHOR.md) for my full profile.
+
+[GitHub](https://github.com/enisgjinii) · [Portfolio](https://enis-gjini.framer.website/) · [ANEN Builds](https://anenbuilds.com) · [LinkedIn](https://linkedin.com/in/enisgjinii) · [hello@enis.dev](mailto:hello@enis.dev)
